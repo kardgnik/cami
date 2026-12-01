@@ -126,10 +126,10 @@ export function vagasDaMesa(capacidade: number, ocupacao: number, fechada: boole
   return fechada ? 0 : Math.max(0, capacidade - ocupacao);
 }
 
-export type TipoSessao = "NORMAL" | "REPOSICAO" | "EXTRA" | "DUPLA" | "ONESHOT";
+export type TipoSessao = "NORMAL" | "REPOSICAO" | "ADIANTAMENTO" | "EXTRA" | "DUPLA" | "ONESHOT";
 
 /**
- * Valor pago ao mestre por uma sessão: normal, reposição e extra pagam o valor da
+ * Valor pago ao mestre por uma sessão: normal, reposição, adiantamento e extra pagam o valor da
  * mesa; dupla paga o dobro; oneshot paga o valor configurado (não tem mesa).
  */
 export function valorDaSessao(tipo: TipoSessao, valorMesaCentavos: number | null, valorOneshotCentavos: number): number {

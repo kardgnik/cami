@@ -21,6 +21,7 @@ enum Periodicidade {
 enum TipoSessao {
   NORMAL      // sessão comum da mesa: 1× o valor da mesa
   REPOSICAO   // repõe uma sessão que não aconteceu: 1× o valor da mesa
+  ADIANTAMENTO // sessão feita antes da data prevista: 1× o valor da mesa
   EXTRA       // sessão a mais da mesa: 1× o valor da mesa
   DUPLA       // sessão dupla da mesa: 2× o valor da mesa
   ONESHOT     // oneshot paga, sem mesa fixa: valor configurado em Configuracao
@@ -265,6 +266,7 @@ model Sessao {
   /// Data em que a sessão aconteceu (é a que conta para o mês do pagamento).
   data           DateTime   @db.Date
   /// Reposição: data da sessão original que está sendo reposta.
+  /// Adiantamento: data prevista da sessão que foi adiantada.
   dataReferencia DateTime?  @db.Date
   valorCentavos  Int
   /// Mensalidade: quantos alunos entraram no cálculo.

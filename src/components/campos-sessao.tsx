@@ -4,7 +4,7 @@ import { useState } from "react";
 import { AreaTexto, Campo, ErrosCampo, Selecao } from "@/components/form";
 import { valorDaSessao, type TipoSessao } from "@/lib/finance";
 import { formatarMoeda } from "@/lib/format";
-import { TIPOS_SESSAO } from "@/lib/labels";
+import { DATA_DE_REFERENCIA, TIPOS_SESSAO, temDataDeReferencia } from "@/lib/labels";
 import type { EstadoForm } from "@/lib/validations";
 
 export type OpcaoMesaSessao = {
@@ -23,7 +23,7 @@ export type OpcaoMesaSessao = {
 /**
  * Campos do registro de sessão, comuns ao painel do mestre e ao do gerente:
  * tipo (menu com as opções do formulário que os mestres já usavam), mesa ou nome da oneshot,
- * data, data reposta (reposição) e observações, com prévia do valor.
+ * data, segunda data (reposição/adiantamento) e observações, com prévia do valor.
  */
 export function CamposSessao({
   estado,
@@ -46,7 +46,7 @@ export function CamposSessao({
   const mesa = mesas.find((m) => String(m.id) === mesaId);
   const faltasEnviadas = Array.isArray(estado.valores?.faltas) ? estado.valores.faltas : [];
   const oneshot = tipo === "ONESHOT";
-  const reposicao = tipo === "REPOSICAO";
+  const segundaData = temDataDeReferencia(tipo) ? DATA_DE_REFERENCIA[tipo] : null;
   const valor = oneshot ? valorOneshotCentavos : mesa ? valorDaSessao(tipo, mesa.valorCentavos, valorOneshotCentavos) : null;
 
   return (
@@ -102,7 +102,7 @@ export function CamposSessao({
             </Selecao>
           )}
           <Campo
-            rotulo={reposicao ? "Data em que a reposição aconteceu" : "Data da sessão"}
+            rotulo={segundaData?.rotuloData ?? "Data da sessão"}
             name="data"
             type="date"
             required
@@ -110,13 +110,15 @@ export function CamposSessao({
             defaultValue={v("data") ?? hoje}
             erros={estado.erros?.data}
           />
-          {reposicao && (
+          {segundaData && (
             <Campo
-              rotulo="Data da sessão que está sendo reposta"
+              // key: trocar entre reposição e adiantamento limpa a data (o sentido muda)
+              key={tipo}
+              rotulo={segundaData.rotuloReferencia}
               name="dataReferencia"
               type="date"
               required
-              max={hoje}
+              max={tipo === "REPOSICAO" ? hoje : undefined}
               defaultValue={v("dataReferencia")}
               erros={estado.erros?.dataReferencia}
               className="@md:col-start-2"

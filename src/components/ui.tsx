@@ -100,7 +100,7 @@ export function DescricaoSessao({
   semNome,
 }: {
   sessao: {
-    tipo: "NORMAL" | "REPOSICAO" | "EXTRA" | "DUPLA" | "ONESHOT" | "MENSALIDADE";
+    tipo: "NORMAL" | "REPOSICAO" | "ADIANTAMENTO" | "EXTRA" | "DUPLA" | "ONESHOT" | "MENSALIDADE";
     mesa: { nome: string } | null;
     nomeOneshot: string | null;
     dataReferencia: Date | null;
@@ -110,7 +110,14 @@ export function DescricaoSessao({
   /** Esconde o nome (ex.: na página da própria mesa). */
   semNome?: boolean;
 }) {
-  const rotulos = { REPOSICAO: "Reposição", EXTRA: "Extra", DUPLA: "Dupla", ONESHOT: "Oneshot", MENSALIDADE: "Mensalidade" } as const;
+  const rotulos = {
+    REPOSICAO: "Reposição",
+    ADIANTAMENTO: "Adiantamento",
+    EXTRA: "Extra",
+    DUPLA: "Dupla",
+    ONESHOT: "Oneshot",
+    MENSALIDADE: "Mensalidade",
+  } as const;
   const nome = sessao.mesa ? sessao.mesa.nome : (sessao.nomeOneshot ?? "Oneshot");
   return (
     <span className="inline-flex flex-wrap items-center gap-x-1.5 gap-y-0.5">
@@ -125,7 +132,7 @@ export function DescricaoSessao({
       )}
       {sessao.dataReferencia && (
         <span className="text-xs text-slate-500">
-          repõe {sessao.dataReferencia.toLocaleDateString("pt-BR", { timeZone: "UTC" })}
+          {sessao.tipo === "ADIANTAMENTO" ? "adianta" : "repõe"} {sessao.dataReferencia.toLocaleDateString("pt-BR", { timeZone: "UTC" })}
         </span>
       )}
     </span>

@@ -134,6 +134,18 @@ describe("tipos de sessão", () => {
     const normal = validar(sessaoSchema, fd({ tipo: "NORMAL", mesaId: "1", data: "2026-11-10", dataReferencia: "2026-11-03" }));
     expect(normal.ok && normal.dados.dataReferencia).toBeNull();
   });
+
+  it("adiantamento exige a data prevista, depois da data em que aconteceu", async () => {
+    const { sessaoSchema } = await import("./validations");
+    const base = { tipo: "ADIANTAMENTO", mesaId: "1", data: "2026-11-10" };
+    const sem = validar(sessaoSchema, fd(base));
+    expect(!sem.ok && sem.estado.erros?.dataReferencia).toEqual(["Informe a data em que a sessão aconteceria."]);
+    expect(validar(sessaoSchema, fd({ ...base, dataReferencia: "2026-11-10" })).ok).toBe(false);
+    expect(validar(sessaoSchema, fd({ ...base, dataReferencia: "2026-11-03" })).ok).toBe(false);
+    // a data prevista pode estar no futuro
+    const ok = validar(sessaoSchema, fd({ ...base, dataReferencia: "2027-01-15" }));
+    expect(ok.ok && ok.dados.dataReferencia?.toISOString()).toBe("2027-01-15T00:00:00.000Z");
+  });
 });
 
 describe("novos campos", () => {

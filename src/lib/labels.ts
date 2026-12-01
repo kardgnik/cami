@@ -27,16 +27,42 @@ export function rotuloStatus(s: Status) {
   return STATUS.find((x) => x.valor === s)?.rotulo ?? s;
 }
 
-export type TipoSessao = "NORMAL" | "REPOSICAO" | "EXTRA" | "DUPLA" | "ONESHOT";
+export type TipoSessao = "NORMAL" | "REPOSICAO" | "ADIANTAMENTO" | "EXTRA" | "DUPLA" | "ONESHOT";
 
 /** Opções na ordem do formulário que os mestres já usam. */
 export const TIPOS_SESSAO: { valor: TipoSessao; rotulo: string; ajuda: string }[] = [
   { valor: "NORMAL", rotulo: "Sessão normal", ajuda: "Sessão comum da mesa." },
   { valor: "REPOSICAO", rotulo: "Reposição", ajuda: "Repõe uma sessão que não aconteceu. Informe a data original." },
+  {
+    valor: "ADIANTAMENTO",
+    rotulo: "Adiantamento",
+    ajuda: "Sessão feita antes da data prevista. Informe a data em que ela aconteceria.",
+  },
   { valor: "EXTRA", rotulo: "Sessão extra", ajuda: "Sessão a mais da mesa." },
   { valor: "ONESHOT", rotulo: "Oneshot paga", ajuda: "Aventura avulsa, sem mesa fixa. Informe o nome da oneshot." },
   { valor: "DUPLA", rotulo: "Sessão dupla", ajuda: "Vale por duas sessões (paga o dobro)." },
 ];
+
+/**
+ * Tipos que guardam uma segunda data (dataReferencia): a reposição aponta para a sessão
+ * que não aconteceu; o adiantamento, para a data em que a sessão aconteceria.
+ */
+export const DATA_DE_REFERENCIA = {
+  REPOSICAO: {
+    rotuloData: "Data em que a reposição aconteceu",
+    rotuloReferencia: "Data da sessão que está sendo reposta",
+    texto: "repõe",
+  },
+  ADIANTAMENTO: {
+    rotuloData: "Data em que o adiantamento aconteceu",
+    rotuloReferencia: "Data prevista da sessão adiantada",
+    texto: "adianta",
+  },
+} as const;
+
+export function temDataDeReferencia(tipo: string): tipo is keyof typeof DATA_DE_REFERENCIA {
+  return tipo in DATA_DE_REFERENCIA;
+}
 
 /** Tipos de lançamento gravados: os tipos de sessão mais a mensalidade (mesas pagas por aluno). */
 export type TipoLancamento = TipoSessao | "MENSALIDADE";

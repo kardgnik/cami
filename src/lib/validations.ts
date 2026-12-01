@@ -244,12 +244,12 @@ export const financeiroEditarSchema = z.object({
 });
 
 const camposSessao = {
-  tipo: z.enum(["NORMAL", "REPOSICAO", "EXTRA", "DUPLA", "ONESHOT"], { error: "Selecione o tipo de sessão." }),
+  tipo: z.enum(["NORMAL", "REPOSICAO", "ADIANTAMENTO", "EXTRA", "DUPLA", "ONESHOT"], { error: "Selecione o tipo de sessão." }),
   /** Mesa: obrigatória, exceto em oneshot (ignorada nesse caso). */
   mesaId: idOpcional,
   nomeOneshot: textoOpcional(120),
   data: dataISO,
-  /** Reposição: data da sessão original. Opcional no campo, exigida pela regra abaixo. */
+  /** Reposição: data da sessão original; adiantamento: data prevista. Exigida pela regra abaixo. */
   dataReferencia: z
     .string()
     .optional()
@@ -272,7 +272,24 @@ type DadosSessao = {
   faltas: number[];
 };
 
-/** Regras que dependem do tipo: mesa x oneshot e a data de referência da reposição. */
+/**
+ * Regras da segunda data: a reposição aponta para uma data diferente (a sessão que não
+ * aconteceu); o adiantamento, para uma data posterior (quando a sessão aconteceria).
+ * Devolve o erro do campo dataReferencia, se houver. A data futura é checada à parte.
+ */
+export function erroDaDataDeReferencia(tipo: string, data: Date, dataReferencia: Date | null): string | null {
+  if (tipo === "REPOSICAO") {
+    if (!dataReferencia) return "Informe a data da sessão que está sendo reposta.";
+    if (dataReferencia.getTime() === data.getTime()) return "A data reposta deve ser diferente da data da reposição.";
+  }
+  if (tipo === "ADIANTAMENTO") {
+    if (!dataReferencia) return "Informe a data em que a sessão aconteceria.";
+    if (dataReferencia.getTime() <= data.getTime()) return "A data prevista deve ser depois da data do adiantamento.";
+  }
+  return null;
+}
+
+/** Regras que dependem do tipo: mesa x oneshot e a segunda data (reposição/adiantamento). */
 function regrasDaSessao<T extends DadosSessao>(d: T, ctx: z.RefinementCtx): T {
   if (d.tipo === "ONESHOT") {
     if (!d.nomeOneshot) ctx.addIssue({ code: "custom", path: ["nomeOneshot"], message: "Informe o nome da oneshot." });
@@ -282,12 +299,9 @@ function regrasDaSessao<T extends DadosSessao>(d: T, ctx: z.RefinementCtx): T {
     if (!d.mesaId) ctx.addIssue({ code: "custom", path: ["mesaId"], message: "Selecione a mesa." });
     d = { ...d, nomeOneshot: null };
   }
-  if (d.tipo === "REPOSICAO") {
-    if (!d.dataReferencia) {
-      ctx.addIssue({ code: "custom", path: ["dataReferencia"], message: "Informe a data da sessão que está sendo reposta." });
-    } else if (d.dataReferencia.getTime() === d.data.getTime()) {
-      ctx.addIssue({ code: "custom", path: ["dataReferencia"], message: "A data reposta deve ser diferente da data da reposição." });
-    }
+  if (d.tipo === "REPOSICAO" || d.tipo === "ADIANTAMENTO") {
+    const erro = erroDaDataDeReferencia(d.tipo, d.data, d.dataReferencia);
+    if (erro) ctx.addIssue({ code: "custom", path: ["dataReferencia"], message: erro });
   } else {
     d = { ...d, dataReferencia: null };
   }
@@ -313,7 +327,7 @@ const dataOpcional = z
  * (sessão de mesa, oneshot ou mensalidade); as regras ficam em editarSessaoComRegras.
  */
 export const sessaoEdicaoSchema = z.object({
-  tipo: z.enum(["NORMAL", "REPOSICAO", "EXTRA", "DUPLA"], { error: "Selecione o tipo de sessão." }).optional(),
+  tipo: z.enum(["NORMAL", "REPOSICAO", "ADIANTAMENTO", "EXTRA", "DUPLA"], { error: "Selecione o tipo de sessão." }).optional(),
   nomeOneshot: textoOpcional(120),
   data: dataOpcional,
   dataReferencia: dataOpcional,

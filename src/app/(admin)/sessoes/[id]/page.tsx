@@ -35,7 +35,7 @@ export default async function Page(props: PageProps<"/sessoes/[id]">) {
   const valoresPadrao: Record<string, number> = {};
   if (daMesa && s.mesa!.tipoMesa.pagamentoMestre !== "POR_ALUNO") {
     const valorMesa = valorSessaoDaMesa(s.mesa!, s.mesa!.tipoMesa);
-    for (const t of ["NORMAL", "REPOSICAO", "EXTRA", "DUPLA"] as const) valoresPadrao[t] = valorDaSessao(t, valorMesa, 0);
+    for (const t of ["NORMAL", "REPOSICAO", "ADIANTAMENTO", "EXTRA", "DUPLA"] as const) valoresPadrao[t] = valorDaSessao(t, valorMesa, 0);
   } else if (s.tipo === "ONESHOT") {
     valoresPadrao.ONESHOT = await valorOneshot();
   }

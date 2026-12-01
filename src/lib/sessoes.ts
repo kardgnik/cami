@@ -5,7 +5,7 @@ import { mensalidadeDaMesa, valorAlunoDaMesa, valorDaSessao, valorSessaoDaMesa, 
 import { jogadoresDasMesas, mesasDoMestre, mestresDaMesa, situacaoDasMesas } from "./mesas";
 import { formatarData, formatarMoeda } from "./format";
 import { nomeDaSessao, rotuloTipoSessao } from "./labels";
-import { erroDeUnicidade, type EstadoForm, type sessaoEdicaoSchema } from "./validations";
+import { erroDaDataDeReferencia, erroDeUnicidade, type EstadoForm, type sessaoEdicaoSchema } from "./validations";
 import type { z } from "zod";
 
 export type DadosNovaSessao = {
@@ -47,7 +47,8 @@ export async function registrarSessaoComRegras(
   const hoje = hojeISO();
   const erros: Record<string, string[]> = {};
   if (dados.data.toISOString().slice(0, 10) > hoje) erros.data = ["A data não pode ser no futuro."];
-  if (dados.dataReferencia && dados.dataReferencia.toISOString().slice(0, 10) > hoje) {
+  // a data reposta não pode ser futura; a data prevista do adiantamento, sim
+  if (dados.tipo === "REPOSICAO" && dados.dataReferencia && dados.dataReferencia.toISOString().slice(0, 10) > hoje) {
     erros.dataReferencia = ["A data reposta não pode ser no futuro."];
   }
 
@@ -128,14 +129,16 @@ export async function registrarSessaoComRegras(
   }
 
   const nome = nomeDaSessao({ mesa, nomeOneshot: dados.nomeOneshot });
-  const extra = dados.dataReferencia ? ` (repõe ${formatarData(dados.dataReferencia)})` : "";
+  const extra = dados.dataReferencia
+    ? ` (${dados.tipo === "ADIANTAMENTO" ? "adianta" : "repõe"} ${formatarData(dados.dataReferencia)})`
+    : "";
   const porAluno = mesa?.tipoMesa.pagamentoMestre === "POR_ALUNO";
   const valor = porAluno ? "sem valor (mesa paga por aluno, na mensalidade)" : formatarMoeda(valorCentavos);
   const dupla = mestres.length > 1 ? ` para ${mestres.map((m) => m.nome).join(" e ")}${porAluno ? "" : ", cada um"}` : "";
   return {
     ok: true,
     valorCentavos,
-    mensagem: `${rotuloTipoSessao(dados.tipo)} registrada: ${nome} em ${formatarData(dados.data)}${extra} — ${valor}${dupla}.${
+    mensagem: `${rotuloTipoSessao(dados.tipo)} ${dados.tipo === "ADIANTAMENTO" ? "registrado" : "registrada"}: ${nome} em ${formatarData(dados.data)}${extra} — ${valor}${dupla}.${
       faltosos.length ? ` ${faltosos.length === 1 ? "Faltou" : "Faltaram"}: ${faltosos.map((j) => j.nome).join(", ")}.` : ""
     }`,
   };
@@ -200,12 +203,12 @@ export async function editarSessaoComRegras(
   if (!data) erros.data = ["Informe a data da sessão."];
   else if (data.toISOString().slice(0, 10) > hoje) erros.data = ["A data não pode ser no futuro."];
   let dataReferencia: Date | null = null;
-  if (tipo === "REPOSICAO") {
+  if (tipo === "REPOSICAO" || tipo === "ADIANTAMENTO") {
     dataReferencia = dados.dataReferencia;
-    if (!dataReferencia) erros.dataReferencia = ["Informe a data da sessão que está sendo reposta."];
-    else if (dataReferencia.toISOString().slice(0, 10) > hoje) erros.dataReferencia = ["A data reposta não pode ser no futuro."];
-    else if (data && dataReferencia.getTime() === data.getTime()) {
-      erros.dataReferencia = ["A data reposta deve ser diferente da data da reposição."];
+    const erro = data ? erroDaDataDeReferencia(tipo, data, dataReferencia) : null;
+    if (erro) erros.dataReferencia = [erro];
+    else if (tipo === "REPOSICAO" && dataReferencia && dataReferencia.toISOString().slice(0, 10) > hoje) {
+      erros.dataReferencia = ["A data reposta não pode ser no futuro."];
     }
   }
   if (tipo === "ONESHOT" && !dados.nomeOneshot) erros.nomeOneshot = ["Informe o nome da oneshot."];

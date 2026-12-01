@@ -5,10 +5,10 @@ import { useActionState, useRef, useState } from "react";
 import { AreaTexto, Campo, Erro, ErrosCampo, Selecao } from "@/components/form";
 import { FormAcao } from "@/components/form-acao";
 import { formatarMoeda } from "@/lib/format";
-import { TIPOS_SESSAO } from "@/lib/labels";
+import { DATA_DE_REFERENCIA, TIPOS_SESSAO, temDataDeReferencia } from "@/lib/labels";
 import type { EstadoForm } from "@/lib/validations";
 
-type Tipo = "NORMAL" | "REPOSICAO" | "EXTRA" | "DUPLA" | "ONESHOT" | "MENSALIDADE";
+type Tipo = "NORMAL" | "REPOSICAO" | "ADIANTAMENTO" | "EXTRA" | "DUPLA" | "ONESHOT" | "MENSALIDADE";
 
 export type InicialEdicao = {
   tipo: Tipo;
@@ -78,7 +78,7 @@ export function EditarSessaoForm({
       {!mensalidade && (
         <div className="grid gap-4 sm:grid-cols-2">
           <Campo
-            rotulo={tipo === "REPOSICAO" ? "Data em que a reposição aconteceu" : "Data da sessão"}
+            rotulo={temDataDeReferencia(tipo) ? DATA_DE_REFERENCIA[tipo].rotuloData : "Data da sessão"}
             name="data"
             type="date"
             required
@@ -86,13 +86,13 @@ export function EditarSessaoForm({
             defaultValue={v("data") ?? inicial.data}
             erros={estado.erros?.data}
           />
-          {tipo === "REPOSICAO" && (
+          {temDataDeReferencia(tipo) && (
             <Campo
-              rotulo="Data da sessão que está sendo reposta"
+              rotulo={DATA_DE_REFERENCIA[tipo].rotuloReferencia}
               name="dataReferencia"
               type="date"
               required
-              max={hoje}
+              max={tipo === "REPOSICAO" ? hoje : undefined}
               defaultValue={v("dataReferencia") ?? inicial.dataReferencia}
               erros={estado.erros?.dataReferencia}
             />
