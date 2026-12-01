@@ -6,7 +6,7 @@ import { exigirPainel } from "@/lib/dal";
 import { hojeISO, intervaloDoMes, mesDeReferencia, nomeDoMes, rotuloMes } from "@/lib/datas";
 import { prisma } from "@/lib/db";
 import { type ResultadoLiquido, custoMensalPrevistoDaMesa, custoPrevistoComMestres } from "@/lib/finance";
-import { descreverTaxa, formatarData, formatarMoeda } from "@/lib/format";
+import { descreverTaxa, formatarData, formatarMoeda, formatarPercentual } from "@/lib/format";
 import { mestresDaMesa, situacaoDasMesas } from "@/lib/mesas";
 import { mensalidadesDoMes } from "@/lib/sessoes";
 
@@ -382,6 +382,20 @@ function TabelaGrupo({
   campoTaxa?: "totalTaxas" | "taxaPlataforma" | "taxaMetodo";
   rotuloTaxa?: string;
 }) {
+  const total = grupos.reduce(
+    (t, g) => ({
+      quantidade: t.quantidade + g.quantidade,
+      bruto: t.bruto + g.total.bruto,
+      taxa: t.taxa + g.total[campoTaxa],
+      todasAsTaxas: t.todasAsTaxas + g.total.totalTaxas,
+      liquido: t.liquido + g.total.liquido,
+    }),
+    { quantidade: 0, bruto: 0, taxa: 0, todasAsTaxas: 0, liquido: 0 },
+  );
+  const parteDoBruto = (v: number) => formatarPercentual(total.bruto > 0 ? Math.round((v / total.bruto) * 10_000) : 0);
+  // a coluna mostra só a taxa da plataforma (ou só a do método); o líquido desconta as duas
+  const colunaParcial = campoTaxa !== "totalTaxas";
+  const colunas = comTaxa ? 6 : 5;
   return (
     <Secao titulo={titulo}>
       <table className="tabela">
@@ -410,6 +424,28 @@ function TabelaGrupo({
             </tr>
           ))}
         </tbody>
+        <tfoot>
+          {/* soma da tabela; o que se perde em taxas fica em vermelho */}
+          <tr className="border-t-2 border-slate-200 font-semibold">
+            <td>Total</td>
+            {comTaxa && <td className="hidden md:table-cell"></td>}
+            <td className="num">{total.quantidade}</td>
+            <td className="num hidden sm:table-cell">{formatarMoeda(total.bruto)}</td>
+            <td className="num text-red-700" title="Valor perdido em taxas por mês">
+              − {formatarMoeda(total.taxa)}
+              {!colunaParcial && <span className="block text-xs font-normal">{parteDoBruto(total.taxa)} do bruto</span>}
+            </td>
+            <td className="num text-emerald-700">{formatarMoeda(total.liquido)}</td>
+          </tr>
+          {colunaParcial && (
+            <tr>
+              <td colSpan={colunas} className="text-right text-sm font-semibold text-red-700">
+                Perdido em taxas (plataforma + método): − {formatarMoeda(total.todasAsTaxas)}/mês ·{" "}
+                {parteDoBruto(total.todasAsTaxas)} do bruto
+              </td>
+            </tr>
+          )}
+        </tfoot>
       </table>
     </Secao>
   );
