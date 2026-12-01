@@ -2,7 +2,7 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { BotaoExcluir } from "@/components/botao-excluir";
 import { Cabecalho, Indicador, SeloAtivo, Vazio } from "@/components/ui";
-import { intervaloDoMes, mesAtual } from "@/lib/datas";
+import { intervaloDoMes, mesAtual, mesDeReferencia, nomeDoMes } from "@/lib/datas";
 import { exigirGerente } from "@/lib/dal";
 import { prisma } from "@/lib/db";
 import { valorAlunoDaMesa, valorSessaoDaMesa } from "@/lib/finance";
@@ -36,7 +36,11 @@ export default async function Page(props: PageProps<"/mestres/[id]">) {
     ...mestre.mesasComoSegundo.map((m) => ({ ...m, colega: m.mestre?.nome ?? null })),
   ].sort((a, b) => Number(b.ativo) - Number(a.ativo) || a.nome.localeCompare(b.nome, "pt-BR"));
 
-  const { inicio, fim } = intervaloDoMes(mesAtual());
+  // pagamentos: mês do calendário; sessões: mês de referência (o anterior até o dia 5)
+  const mesDoPagamento = mesAtual();
+  const mesDasSessoes = mesDeReferencia();
+  const { inicio, fim } = intervaloDoMes(mesDoPagamento);
+  const sessoesDoMes = intervaloDoMes(mesDasSessoes);
   // pagoEm é um instante: o mês começa à meia-noite de Brasília (UTC-3, sem horário de verão)
   const tresHoras = 3 * 60 * 60 * 1000;
   const pagoDesde = new Date(inicio.getTime() + tresHoras);
@@ -47,7 +51,9 @@ export default async function Page(props: PageProps<"/mestres/[id]">) {
       where: { mestreId: id, pagoEm: { gte: pagoDesde, lt: pagoAte } },
       _sum: { valorCentavos: true },
     }),
-    prisma.sessao.count({ where: { mestreId: id, data: { gte: inicio, lt: fim }, tipo: { not: "MENSALIDADE" } } }),
+    prisma.sessao.count({
+      where: { mestreId: id, data: { gte: sessoesDoMes.inicio, lt: sessoesDoMes.fim }, tipo: { not: "MENSALIDADE" } },
+    }),
   ]);
   const totalSessoes = await prisma.sessao.count({ where: { mestreId: id } });
   const avisoExclusao = [
@@ -83,8 +89,8 @@ export default async function Page(props: PageProps<"/mestres/[id]">) {
         <Indicador rotulo="A receber" valor={formatarMoeda(aReceber._sum.valorCentavos ?? 0)} destaque="ambar">
           Sessões ainda não pagas
         </Indicador>
-        <Indicador rotulo="Pago neste mês" valor={formatarMoeda(pagoNoMes._sum.valorCentavos ?? 0)} destaque="verde" />
-        <Indicador rotulo="Sessões neste mês" valor={String(sessoesNoMes)} />
+        <Indicador rotulo={`Pago em ${nomeDoMes(mesDoPagamento)}`} valor={formatarMoeda(pagoNoMes._sum.valorCentavos ?? 0)} destaque="verde" />
+        <Indicador rotulo={`Sessões em ${nomeDoMes(mesDasSessoes)}`} valor={String(sessoesNoMes)} />
       </div>
 
       <MestreForm

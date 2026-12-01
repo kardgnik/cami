@@ -3,7 +3,7 @@ import { SeletorMes } from "@/components/seletor-mes";
 import { Cabecalho, DescricaoSessao, Faltas, Indicador, SeloSessao, Vazio } from "@/components/ui";
 import { dataDoLancamento, nomeDaSessao, rotuloDia } from "@/lib/labels";
 import { exigirMestre } from "@/lib/dal";
-import { hojeISO, intervaloDoMes, lerMes, mesAtual, rotuloMes } from "@/lib/datas";
+import { hojeISO, intervaloDoMes, lerMes, mesDeReferencia, rotuloMes } from "@/lib/datas";
 import { prisma } from "@/lib/db";
 import { mensalidadeDaMesa, valorAlunoDaMesa, valorSessaoDaMesa } from "@/lib/finance";
 import { formatarData, formatarMoeda } from "@/lib/format";
@@ -15,7 +15,7 @@ import { SessaoForm } from "./sessao-form";
 export default async function Page(props: PageProps<"/mestre">) {
   const mestre = await exigirMestre();
   const sp = await props.searchParams;
-  const mes = lerMes(typeof sp.mes === "string" ? sp.mes : null) ?? mesAtual();
+  const mes = lerMes(typeof sp.mes === "string" ? sp.mes : null) ?? mesDeReferencia();
   const { inicio, fim } = intervaloDoMes(mes);
 
   const [aReceber, sessoes, mesas] = await Promise.all([

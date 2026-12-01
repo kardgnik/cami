@@ -13,6 +13,19 @@ export function mesAtual(agora: Date = new Date()): string {
   return hojeISO(agora).slice(0, 7);
 }
 
+/** Até este dia do mês, as telas abrem no mês anterior (ainda se fecham os pagamentos dele). */
+export const DIA_VIRADA_DO_MES = 5;
+
+/**
+ * Mês que as telas mostram quando nenhum é escolhido: o anterior até o dia 5 e o atual
+ * a partir do dia 6. Ex.: em 03/12 mostra novembro; em 06/12, dezembro.
+ */
+export function mesDeReferencia(agora: Date = new Date()): string {
+  const hoje = hojeISO(agora);
+  const mes = hoje.slice(0, 7);
+  return Number(hoje.slice(8, 10)) <= DIA_VIRADA_DO_MES ? somarMeses(mes, -1) : mes;
+}
+
 /** Valida "AAAA-MM"; devolve o próprio texto ou null. */
 export function lerMes(texto: string | undefined | null): string | null {
   if (!texto || !/^\d{4}-(0[1-9]|1[0-2])$/.test(texto)) return null;
@@ -30,6 +43,11 @@ export function somarMeses(mes: string, delta: number): string {
   const [ano, m] = mes.split("-").map(Number);
   const d = new Date(Date.UTC(ano, m - 1 + delta, 1));
   return d.toISOString().slice(0, 7);
+}
+
+/** "2026-11" -> "novembro" */
+export function nomeDoMes(mes: string): string {
+  return intervaloDoMes(mes).inicio.toLocaleDateString("pt-BR", { month: "long", timeZone: "UTC" });
 }
 
 /** "2026-11" -> "novembro de 2026" */

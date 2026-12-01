@@ -1,11 +1,12 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
+import { redirect } from "next/navigation";
 import { lerMes, rotuloMes } from "@/lib/datas";
 import { exigirGerente, exigirPainel } from "@/lib/dal";
 import { prisma } from "@/lib/db";
-import { lancarMensalidades, limparFaltasSemSessao, registrarSessaoComRegras } from "@/lib/sessoes";
-import { lerFormulario, sessaoAdminSchema, validar, type EstadoForm } from "@/lib/validations";
+import { editarSessaoComRegras, lancarMensalidades, limparFaltasSemSessao, registrarSessaoComRegras } from "@/lib/sessoes";
+import { lerFormulario, sessaoAdminSchema, sessaoEdicaoSchema, validar, type EstadoForm } from "@/lib/validations";
 
 /** Registro feito pelo gerente em nome de um mestre. Não redireciona: devolve mensagem de sucesso. */
 export async function registrarSessao(_: EstadoForm, formData: FormData): Promise<EstadoForm> {
@@ -73,4 +74,15 @@ export async function pagarSessoes(mestreId: number, ids: number[]) {
     data: { pagoEm: new Date() },
   });
   revalidatePath("/", "layout");
+}
+
+/** O gerente corrige um lançamento já registrado (data, tipo, valor, faltas...). */
+export async function editarSessao(id: number, _: EstadoForm, formData: FormData): Promise<EstadoForm> {
+  await exigirGerente();
+  const r = validar(sessaoEdicaoSchema, formData);
+  if (!r.ok) return r.estado;
+  const res = await editarSessaoComRegras(id, r.dados, lerFormulario(formData));
+  if (!res.ok) return res.estado;
+  revalidatePath("/", "layout");
+  redirect(`/sessoes?mes=${res.mes}`);
 }

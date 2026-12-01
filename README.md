@@ -40,8 +40,12 @@ Há três acessos, pela mesma tela de login:
 | Perfil | Acesso |
 |---|---|
 | Gerente | Painel completo. Criado pelo `npm run db:seed` com `ADMIN_USUARIO` e `ADMIN_PASSWORD`. |
-| Financeiro | Para quem cuida dos pagamentos. Vê a visão geral, a lista de mestres e "Sessões e pagamentos"; marca e desfaz pagamentos, lança as mensalidades e troca a própria senha. Não cadastra, edita nem exclui nada, e não abre jogadores, mesas, planos etc. O gerente cria o acesso em "Acessos" e pode desativá-lo a qualquer momento. |
+| Financeiro | Para quem cuida dos pagamentos. Vê a visão geral (sem os avisos do gerente), a lista de mestres (com o total a receber no fim) e "Sessões e pagamentos"; marca e desfaz pagamentos, lança as mensalidades e troca a própria senha. Não cadastra, edita nem exclui nada, e não abre jogadores, mesas, planos etc. O gerente cria o acesso em "Acessos" e pode desativá-lo a qualquer momento. |
 | Mestre | `/mestre`: registra sessões, vê as próprias mesas e quanto tem a receber, troca a senha. O gerente cria o acesso (usuário e senha) em "Mestres". Não vê nenhum dado financeiro da empresa. |
+
+**Mês das telas**: até o dia 5, a visão geral, "Sessões e pagamentos", a lista de mestres e o painel do mestre abrem no **mês anterior** (é quando se fecham os pagamentos dele); a partir do dia 6, no mês atual. As setas de mês continuam levando a qualquer mês.
+
+**Editar um lançamento**: em "Sessões e pagamentos", o gerente usa **Editar** para corrigir tipo, data, data reposta, nome da oneshot, valor, faltas e observações. Numa mesa com dois mestres, tipo, datas, faltas e observações mudam nos dois lançamentos, e o valor do outro mestre muda junto se era igual e ainda não foi pago. Lançamento já pago não muda de valor (desfaça o pagamento antes). Mesa e mestre não mudam por ali: exclua e registre de novo.
 
 **Pagar com Pix**: o botão **Pagar** abre uma janela com o valor, o **QR code Pix** e o código copia e cola, gerados a partir da chave Pix do mestre (CPF, CNPJ, celular, e-mail ou chave aleatória). O pagamento é feito no app do banco, que mostra o nome do titular da chave para conferir; depois, "Já paguei" marca como pagos exatamente os lançamentos que formaram aquele valor (uma sessão registrada enquanto a janela estava aberta continua a receber). Se o mestre não tiver chave, ou ela não for reconhecida, a janela avisa e só marca como pago.
 

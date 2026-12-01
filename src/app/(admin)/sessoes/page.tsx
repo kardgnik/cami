@@ -6,7 +6,7 @@ import { Cabecalho, DescricaoSessao, Faltas, Indicador, SeloSessao, Vazio } from
 import { faltasDasSessoes, jogadoresDasMesas } from "@/lib/mesas";
 import { dataDoLancamento, nomeDaSessao } from "@/lib/labels";
 import type { Prisma } from "@/generated/prisma/client";
-import { hojeISO, intervaloDoMes, lerMes, mesAtual, rotuloMes } from "@/lib/datas";
+import { hojeISO, intervaloDoMes, lerMes, mesAtual, mesDeReferencia, rotuloMes } from "@/lib/datas";
 import { exigirPainel } from "@/lib/dal";
 import { prisma } from "@/lib/db";
 import { valorSessaoDaMesa } from "@/lib/finance";
@@ -26,7 +26,7 @@ function texto(v: string | string[] | undefined) {
 export default async function Page(props: PageProps<"/sessoes">) {
   const { perfil, ehGerente } = await exigirPainel();
   const sp = await props.searchParams;
-  const mes = lerMes(texto(sp.mes)) ?? mesAtual();
+  const mes = lerMes(texto(sp.mes)) ?? mesDeReferencia();
   const status = ["a-receber", "pago"].includes(texto(sp.status)) ? texto(sp.status) : "";
   const mestreIdNum = Number(texto(sp.mestreId));
   const mestreId = Number.isSafeInteger(mestreIdNum) && mestreIdNum > 0 ? mestreIdNum : undefined;
@@ -194,6 +194,11 @@ export default async function Page(props: PageProps<"/sessoes">) {
                               </BotaoEnviar>
                             </form>
                           ) : null}
+                          {ehGerente && (
+                            <Link perfil={perfil} href={`/sessoes/${s.id}`} className="btn-secundario">
+                              Editar
+                            </Link>
+                          )}
                           {ehGerente && (
                             <form action={excluirSessao.bind(null, s.id)}>
                               <BotaoConfirmar

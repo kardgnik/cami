@@ -2,7 +2,7 @@ import { BotaoConfirmar, BotaoEnviar } from "@/components/botao-confirmar";
 import { BotaoPagar } from "@/components/botao-pagar";
 import { LinkDoPerfil as Link } from "@/components/link-do-perfil";
 import { Cabecalho, SeloAtivo, Vazio } from "@/components/ui";
-import { mesAtual, intervaloDoMes } from "@/lib/datas";
+import { intervaloDoMes, mesDeReferencia, nomeDoMes } from "@/lib/datas";
 import { exigirPainel } from "@/lib/dal";
 import { prisma } from "@/lib/db";
 import { formatarMoeda } from "@/lib/format";
@@ -14,7 +14,8 @@ export const metadata = { title: "Mestres · Gestão de Mesas" };
 
 export default async function Page() {
   const { perfil, ehGerente } = await exigirPainel();
-  const { inicio, fim } = intervaloDoMes(mesAtual());
+  const mes = mesDeReferencia();
+  const { inicio, fim } = intervaloDoMes(mes);
   const [mestres, mesasAtivas, mesasComoSegundo, sessoesMes, aReceber] = await Promise.all([
     prisma.mestre.findMany({
       orderBy: [{ ativo: "desc" }, { nome: "asc" }],
@@ -44,6 +45,8 @@ export default async function Page() {
     p.ids.push(s.id);
     pendente.set(s.mestreId, p);
   }
+  // linha de total no fim da tabela: tudo o que falta pagar aos mestres
+  const totalAReceber = aReceber.reduce((t, s) => t + s.valorCentavos, 0);
   const pix = new Map(
     await Promise.all(
       mestres
@@ -84,7 +87,7 @@ export default async function Page() {
                 <th>Mestre</th>
                 <th>Telefone</th>
                 <th className="num">Mesas ativas</th>
-                <th className="num">Sessões no mês</th>
+                <th className="num">Sessões em {nomeDoMes(mes)}</th>
                 <th className="num">A receber</th>
                 <th>Status</th>
                 <th className="text-right">Ações</th>
@@ -159,6 +162,13 @@ export default async function Page() {
                 );
               })}
             </tbody>
+            <tfoot>
+              <tr className="border-t-2 border-slate-200 font-semibold">
+                <td colSpan={4}>Total a receber</td>
+                <td className={`num ${totalAReceber > 0 ? "text-amber-700" : ""}`}>{formatarMoeda(totalAReceber)}</td>
+                <td colSpan={2}></td>
+              </tr>
+            </tfoot>
           </table>
         )}
       </div>

@@ -302,6 +302,26 @@ export const sessaoAdminSchema = z
   .object({ ...camposSessao, mestreId: id("o mestre") })
   .transform(regrasDaSessao);
 
+const dataOpcional = z
+  .string()
+  .optional()
+  .transform((v) => (v ? v : null))
+  .pipe(dataISO.nullable());
+
+/**
+ * Edição de um lançamento pelo gerente. Os campos que valem dependem do lançamento
+ * (sessão de mesa, oneshot ou mensalidade); as regras ficam em editarSessaoComRegras.
+ */
+export const sessaoEdicaoSchema = z.object({
+  tipo: z.enum(["NORMAL", "REPOSICAO", "EXTRA", "DUPLA"], { error: "Selecione o tipo de sessão." }).optional(),
+  nomeOneshot: textoOpcional(120),
+  data: dataOpcional,
+  dataReferencia: dataOpcional,
+  observacoes: textoOpcional(500),
+  valorCentavos: decimal("o valor"),
+  faltas: camposSessao.faltas,
+});
+
 export const configuracaoSchema = z.object({
   valorOneshotCentavos: decimal("o valor da oneshot"),
 });

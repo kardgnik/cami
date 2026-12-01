@@ -5,7 +5,8 @@ import { mensalidadeDaMesa, valorAlunoDaMesa, valorDaSessao, valorSessaoDaMesa, 
 import { jogadoresDasMesas, mesasDoMestre, mestresDaMesa, situacaoDasMesas } from "./mesas";
 import { formatarData, formatarMoeda } from "./format";
 import { nomeDaSessao, rotuloTipoSessao } from "./labels";
-import { erroDeUnicidade, type EstadoForm } from "./validations";
+import { erroDeUnicidade, type EstadoForm, type sessaoEdicaoSchema } from "./validations";
+import type { z } from "zod";
 
 export type DadosNovaSessao = {
   tipo: TipoSessao;
@@ -138,6 +139,121 @@ export async function registrarSessaoComRegras(
       faltosos.length ? ` ${faltosos.length === 1 ? "Faltou" : "Faltaram"}: ${faltosos.map((j) => j.nome).join(", ")}.` : ""
     }`,
   };
+}
+
+// ---------- Edição de lançamentos (gerente) ----------
+
+/**
+ * Lançamentos que são "a mesma sessão" de outro: mesa com dois mestres gera um por
+ * mestre, com mesma mesa, data e tipo. Mensalidades e oneshots não têm par.
+ */
+export async function parDaSessao(s: { id: number; mesaId: number | null; data: Date; tipo: TipoSessao | "MENSALIDADE" }) {
+  if (!s.mesaId || s.tipo === "MENSALIDADE") return [];
+  return prisma.sessao.findMany({
+    where: { mesaId: s.mesaId, data: s.data, tipo: s.tipo, id: { not: s.id } },
+    select: { id: true, pagoEm: true, valorCentavos: true, mestre: { select: { nome: true } } },
+  });
+}
+
+/** Jogadores que podem ser marcados como faltosos: os da mesa hoje e quem já tinha falta marcada. */
+export async function jogadoresParaFaltas(mesaId: number, data: Date) {
+  const [daMesa, faltas] = await Promise.all([
+    jogadoresDasMesas([mesaId]),
+    prisma.falta.findMany({ where: { mesaId, data }, select: { jogador: { select: { id: true, nome: true } } } }),
+  ]);
+  const todos = new Map(daMesa.de(mesaId).map((j) => [j.id, j]));
+  for (const f of faltas) todos.set(f.jogador.id, f.jogador);
+  return {
+    jogadores: [...todos.values()].sort((a, b) => a.nome.localeCompare(b.nome, "pt-BR")),
+    marcados: faltas.map((f) => f.jogador.id),
+  };
+}
+
+/**
+ * Edita um lançamento. Tipo, datas, nome da oneshot, observações e faltas valem para a
+ * sessão inteira (os lançamentos dos dois mestres, numa mesa com dois). O valor é o
+ * deste lançamento; o do outro mestre muda junto se era igual e ainda não foi pago.
+ * Lançamento já pago não muda de valor (é preciso desfazer o pagamento antes).
+ * Mesa e mestre não mudam aqui: para isso, exclua e registre de novo.
+ */
+export async function editarSessaoComRegras(
+  id: number,
+  dados: z.output<typeof sessaoEdicaoSchema>,
+  valores: Record<string, string | string[]>,
+): Promise<{ ok: true; mes: string } | { ok: false; estado: EstadoForm }> {
+  const s = await prisma.sessao.findUnique({ where: { id } });
+  if (!s) return { ok: false, estado: { mensagem: "Este lançamento não existe mais.", valores } };
+  const erros: Record<string, string[]> = {};
+  if (s.pagoEm && dados.valorCentavos !== s.valorCentavos) {
+    erros.valorCentavos = ["Este lançamento já foi pago. Desfaça o pagamento antes de mudar o valor."];
+  }
+
+  if (s.tipo === "MENSALIDADE") {
+    if (Object.keys(erros).length) return { ok: false, estado: { erros, valores } };
+    await prisma.sessao.update({ where: { id }, data: { valorCentavos: dados.valorCentavos, observacoes: dados.observacoes } });
+    return { ok: true, mes: s.data.toISOString().slice(0, 7) };
+  }
+
+  const hoje = hojeISO();
+  const tipo: TipoSessao = s.tipo === "ONESHOT" ? "ONESHOT" : (dados.tipo ?? s.tipo);
+  const data = dados.data;
+  if (!data) erros.data = ["Informe a data da sessão."];
+  else if (data.toISOString().slice(0, 10) > hoje) erros.data = ["A data não pode ser no futuro."];
+  let dataReferencia: Date | null = null;
+  if (tipo === "REPOSICAO") {
+    dataReferencia = dados.dataReferencia;
+    if (!dataReferencia) erros.dataReferencia = ["Informe a data da sessão que está sendo reposta."];
+    else if (dataReferencia.toISOString().slice(0, 10) > hoje) erros.dataReferencia = ["A data reposta não pode ser no futuro."];
+    else if (data && dataReferencia.getTime() === data.getTime()) {
+      erros.dataReferencia = ["A data reposta deve ser diferente da data da reposição."];
+    }
+  }
+  if (tipo === "ONESHOT" && !dados.nomeOneshot) erros.nomeOneshot = ["Informe o nome da oneshot."];
+
+  const par = await parDaSessao(s);
+  const ids = [s.id, ...par.map((p) => p.id)];
+  let faltosos: number[] = [];
+  if (s.mesaId) {
+    const { jogadores } = await jogadoresParaFaltas(s.mesaId, s.data);
+    faltosos = dados.faltas;
+    if (faltosos.some((j) => !jogadores.some((x) => x.id === j))) erros.faltas = ["Marque só jogadores desta mesa."];
+    if (data && !erros.data && data.getTime() !== s.data.getTime()) {
+      const jaTem = await prisma.sessao.findFirst({
+        where: { mesaId: s.mesaId, data, tipo: { not: "MENSALIDADE" }, id: { notIn: ids } },
+        select: { id: true },
+      });
+      if (jaTem) erros.data = [SESSAO_DUPLICADA];
+    }
+  }
+  if (Object.keys(erros).length || !data) return { ok: false, estado: { erros, valores } };
+
+  const comum = { tipo, data, dataReferencia, nomeOneshot: tipo === "ONESHOT" ? dados.nomeOneshot : null, observacoes: dados.observacoes };
+  const parComMesmoValor = par.filter((p) => !p.pagoEm && p.valorCentavos === s.valorCentavos).map((p) => p.id);
+  try {
+    await prisma.$transaction([
+      prisma.sessao.update({ where: { id }, data: { ...comum, valorCentavos: dados.valorCentavos } }),
+      ...(par.length ? [prisma.sessao.updateMany({ where: { id: { in: par.map((p) => p.id) } }, data: comum })] : []),
+      ...(parComMesmoValor.length
+        ? [prisma.sessao.updateMany({ where: { id: { in: parComMesmoValor } }, data: { valorCentavos: dados.valorCentavos } })]
+        : []),
+      // faltas: as da data antiga saem e as marcadas entram na data (nova ou não)
+      ...(s.mesaId
+        ? [
+            prisma.falta.deleteMany({ where: { mesaId: s.mesaId, data: { in: [s.data, data] } } }),
+            prisma.falta.createMany({
+              data: faltosos.map((jogadorId) => ({ mesaId: s.mesaId!, jogadorId, data })),
+              skipDuplicates: true,
+            }),
+          ]
+        : []),
+    ]);
+  } catch (e) {
+    const erro = erroDeUnicidade(e, valores, "data", SESSAO_DUPLICADA);
+    if (erro) return { ok: false, estado: erro };
+    throw e;
+  }
+  await limparFaltasSemSessao();
+  return { ok: true, mes: data.toISOString().slice(0, 7) };
 }
 
 /**

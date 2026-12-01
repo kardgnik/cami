@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { intervaloDoMes, lerMes, mesAtual, rotuloMes, somarMeses } from "./datas";
+import { intervaloDoMes, lerMes, mesAtual, mesDeReferencia, rotuloMes, somarMeses } from "./datas";
 
 describe("datas", () => {
   it("mês atual usa o fuso de Brasília", () => {
@@ -29,5 +29,15 @@ describe("fim do período de promoção", () => {
     expect(fimDoPeriodo("2026-01-31", 1)).toBe("2026-02-27"); // fevereiro de 2026 tem 28 dias
     expect(fimDoPeriodo("2028-01-31", 1)).toBe("2028-02-28"); // 2028 é bissexto
     expect(fimDoPeriodo("2026-12-10", 3)).toBe("2027-03-09");
+  });
+});
+
+describe("mesDeReferencia", () => {
+  it("até o dia 5 mostra o mês anterior; a partir do dia 6, o atual (horário de Brasília)", () => {
+    expect(mesDeReferencia(new Date("2026-12-01T15:00:00Z"))).toBe("2026-11");
+    expect(mesDeReferencia(new Date("2026-12-05T23:00:00Z"))).toBe("2026-11"); // 20h do dia 5
+    expect(mesDeReferencia(new Date("2026-12-06T02:59:00Z"))).toBe("2026-11"); // 23h59 do dia 5
+    expect(mesDeReferencia(new Date("2026-12-06T03:00:00Z"))).toBe("2026-12");
+    expect(mesDeReferencia(new Date("2027-01-03T12:00:00Z"))).toBe("2026-12");
   });
 });

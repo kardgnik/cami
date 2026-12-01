@@ -3,7 +3,7 @@ import { LinkDoPerfil as Link } from "@/components/link-do-perfil";
 import { Cabecalho, Indicador, Vazio } from "@/components/ui";
 import { financeiroDaAssinatura, somar } from "@/lib/assinaturas";
 import { exigirPainel } from "@/lib/dal";
-import { hojeISO, intervaloDoMes, mesAtual, rotuloMes } from "@/lib/datas";
+import { hojeISO, intervaloDoMes, mesDeReferencia, nomeDoMes, rotuloMes } from "@/lib/datas";
 import { prisma } from "@/lib/db";
 import { type ResultadoLiquido, custoMensalPrevistoDaMesa, custoPrevistoComMestres } from "@/lib/finance";
 import { descreverTaxa, formatarData, formatarMoeda } from "@/lib/format";
@@ -31,8 +31,9 @@ function agrupar<T>(itens: T[], chave: (t: T) => string, mensal: (t: T) => Resul
 }
 
 export default async function Page() {
-  const { perfil } = await exigirPainel();
-  const mes = mesAtual();
+  const { perfil, ehGerente } = await exigirPainel();
+  // até o dia 5, a visão geral ainda mostra o mês anterior (fechamento dos pagamentos)
+  const mes = mesDeReferencia();
   const { inicio, fim } = intervaloDoMes(mes);
 
   const [assinaturasAtivas, jogadoresAtivos, jogadoresInadimplentes, mesasDoBanco, situacao, lancamentosMes, aPagar, mestres, mensalidades] =
@@ -163,7 +164,7 @@ export default async function Page() {
           Receita líquida − custo com mestres
         </Indicador>
         <Indicador rotulo="Jogadores ativos" valor={String(jogadoresAtivos)}>
-          {jogadoresInadimplentes > 0 ? (
+          {ehGerente && jogadoresInadimplentes > 0 ? (
             <Link perfil={perfil} href="/jogadores?status=INADIMPLENTE" className="text-amber-700 hover:underline">
               {jogadoresInadimplentes} com assinatura inadimplente
             </Link>
@@ -184,19 +185,20 @@ export default async function Page() {
           </Link>
         </Indicador>
         <Indicador rotulo="Mesas ativas" valor={String(mesasAtivas.length)}>
-          {mesasSemMestre > 0 ? (
+          {ehGerente && mesasSemMestre > 0 ? (
             <Link perfil={perfil} href="/mesas" className="text-amber-700 hover:underline">
               {mesasSemMestre} sem mestre
             </Link>
-          ) : (
+          ) : ehGerente ? (
             <Link perfil={perfil} href="/mesas" className="hover:underline">
               Ver mesas
             </Link>
-          )}
+          ) : null}
         </Indicador>
       </div>
 
-      {mensalidadesALancar.length > 0 && (
+      {/* avisos: só no painel do gerente */}
+      {ehGerente && mensalidadesALancar.length > 0 && (
         <div className="mt-4 rounded-lg border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-900">
           {mensalidadesALancar.length === 1
             ? "Há 1 mensalidade por aluno"
@@ -210,7 +212,7 @@ export default async function Page() {
         </div>
       )}
 
-      {promocoesAcabando.length > 0 && (
+      {ehGerente && promocoesAcabando.length > 0 && (
         <div className="mt-4 rounded-lg border border-indigo-200 bg-indigo-50 px-4 py-3 text-sm text-indigo-900">
           <p>
             {promocoesAcabando.length === 1
@@ -233,7 +235,7 @@ export default async function Page() {
         </div>
       )}
 
-      {prejuizo.length > 0 && (
+      {ehGerente && prejuizo.length > 0 && (
         <div className="mt-4 rounded-lg border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-800">
           {prejuizo.length} assinatura{prejuizo.length === 1 ? " tem" : "s têm"} valor líquido zero ou negativo (as taxas
           superam o valor do plano): {prejuizo.slice(0, 5).map((p) => p.jogador.nome).join(", ")}
@@ -276,8 +278,8 @@ export default async function Page() {
                       <span className="sm:hidden">Previsto</span>
                       <span className="hidden sm:inline">Custo previsto/mês</span>
                     </th>
-                    <th className="num hidden md:table-cell">Sessões no mês</th>
-                    <th className="num hidden sm:table-cell">Lançado no mês</th>
+                    <th className="num hidden md:table-cell">Sessões em {nomeDoMes(mes)}</th>
+                    <th className="num hidden sm:table-cell">Lançado em {nomeDoMes(mes)}</th>
                     <th className="num">A pagar</th>
                   </tr>
                 </thead>
