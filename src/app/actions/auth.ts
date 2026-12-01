@@ -5,7 +5,7 @@ import { headers } from "next/headers";
 import { redirect } from "next/navigation";
 import { prisma } from "@/lib/db";
 import { LimiteTentativas } from "@/lib/limite-tentativas";
-import { criarSessao, encerrarSessao, inicioDoPerfil, type Perfil } from "@/lib/session";
+import { caminhoPermitido, criarSessao, encerrarSessao, inicioDoPerfil, type Perfil } from "@/lib/session";
 import { loginSchema, validar, type EstadoForm } from "@/lib/validations";
 
 // Hash fixo usado quando o usuário não existe, para o tempo de resposta não revelar isso.
@@ -30,10 +30,12 @@ async function enderecoDoCliente() {
   return h.get("cf-connecting-ip") ?? h.get("x-forwarded-for")?.split(",")[0]?.trim() ?? "local";
 }
 
-/** Procura o usuário entre gerentes e, depois, entre mestres ativos. */
+/** Procura o usuário entre gerentes, financeiros ativos e mestres ativos. */
 async function buscarConta(usuario: string): Promise<{ perfil: Perfil; id: number; senhaHash: string } | null> {
   const gerente = await prisma.gerente.findUnique({ where: { usuario } });
   if (gerente) return { perfil: "gerente", id: gerente.id, senhaHash: gerente.senhaHash };
+  const financeiro = await prisma.financeiro.findUnique({ where: { usuario } });
+  if (financeiro?.ativo) return { perfil: "financeiro", id: financeiro.id, senhaHash: financeiro.senhaHash };
   const mestre = await prisma.mestre.findUnique({ where: { usuario } });
   if (mestre?.ativo) return { perfil: "mestre", id: mestre.id, senhaHash: mestre.senhaHash };
   return null;
@@ -73,8 +75,8 @@ export async function entrar(_: EstadoForm, formData: FormData): Promise<EstadoF
   const destino = String(formData.get("de") ?? "");
   // só aceita caminhos internos da área do próprio perfil (evita redirecionamento aberto)
   const interno = destino.startsWith("/") && !destino.startsWith("//");
-  const daAreaDoMestre = destino === "/mestre" || destino.startsWith("/mestre/");
-  const permitido = interno && daAreaDoMestre === (conta.perfil === "mestre");
+  const caminho = destino.split(/[?#]/)[0];
+  const permitido = interno && caminhoPermitido(conta.perfil, caminho);
   redirect(permitido ? destino : inicio);
 }
 

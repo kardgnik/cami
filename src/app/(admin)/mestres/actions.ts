@@ -14,8 +14,8 @@ import {
   type EstadoForm,
 } from "@/lib/validations";
 import { limparFaltasSemSessao } from "@/lib/sessoes";
+import { usuarioJaUsado } from "@/lib/usuarios";
 
-const ERRO_USUARIO_GERENTE = "Este usuário já é usado pelo gerente.";
 const ERRO_USUARIO_DUPLICADO = "Já existe um mestre com este usuário.";
 
 /** Campos sem senha, para devolver ao formulário em caso de erro. */
@@ -25,16 +25,13 @@ function valoresSemSenha(formData: FormData) {
   return valores;
 }
 
-async function usuarioDoGerente(usuario: string) {
-  return !!(await prisma.gerente.findUnique({ where: { usuario }, select: { id: true } }));
-}
-
 export async function criarMestre(_: EstadoForm, formData: FormData): Promise<EstadoForm> {
   await exigirGerente();
   const r = validar(mestreCriarSchema, formData);
   if (!r.ok) return r.estado;
   const valores = valoresSemSenha(formData);
-  if (await usuarioDoGerente(r.dados.usuario)) return { erros: { usuario: [ERRO_USUARIO_GERENTE] }, valores };
+  const emUso = await usuarioJaUsado(r.dados.usuario);
+  if (emUso) return { erros: { usuario: [emUso] }, valores };
 
   const { senha, ...dados } = r.dados;
   try {
@@ -53,7 +50,8 @@ export async function atualizarMestre(id: number, _: EstadoForm, formData: FormD
   const r = validar(mestreEditarSchema, formData);
   if (!r.ok) return r.estado;
   const valores = valoresSemSenha(formData);
-  if (await usuarioDoGerente(r.dados.usuario)) return { erros: { usuario: [ERRO_USUARIO_GERENTE] }, valores };
+  const emUso = await usuarioJaUsado(r.dados.usuario, { perfil: "mestre", id });
+  if (emUso) return { erros: { usuario: [emUso] }, valores };
 
   const { senha, ...dados } = r.dados;
   try {

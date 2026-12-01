@@ -1,5 +1,5 @@
 import { NextResponse, type NextRequest } from "next/server";
-import { inicioDoPerfil, lerToken, NOME_COOKIE_SESSAO } from "@/lib/session";
+import { caminhoPermitido, inicioDoPerfil, lerToken, NOME_COOKIE_SESSAO } from "@/lib/session";
 
 /**
  * Checagem otimista: só lê o cookie, sem consultar o banco. A verificação
@@ -7,6 +7,7 @@ import { inicioDoPerfil, lerToken, NOME_COOKIE_SESSAO } from "@/lib/session";
  *
  * - /login: quem já tem sessão vai para o início do seu perfil.
  * - /mestre/*: só mestres.
+ * - financeiro: visão geral, sessões/pagamentos e lista de mestres.
  * - demais rotas: só o gerente.
  */
 export default async function proxy(req: NextRequest) {
@@ -23,8 +24,7 @@ export default async function proxy(req: NextRequest) {
     if (caminho !== "/") url.searchParams.set("de", caminho);
     return NextResponse.redirect(url);
   }
-  const areaDoMestre = caminho === "/mestre" || caminho.startsWith("/mestre/");
-  if (areaDoMestre !== (sessao.perfil === "mestre")) {
+  if (!caminhoPermitido(sessao.perfil, caminho)) {
     return NextResponse.redirect(new URL(inicioDoPerfil(sessao.perfil), req.nextUrl));
   }
   return NextResponse.next();

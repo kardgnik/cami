@@ -1,17 +1,19 @@
-import Link from "next/link";
 import { BotaoConfirmar, BotaoEnviar } from "@/components/botao-confirmar";
+import { BotaoPagar } from "@/components/botao-pagar";
+import { LinkDoPerfil as Link } from "@/components/link-do-perfil";
 import { SeletorMes } from "@/components/seletor-mes";
 import { Cabecalho, DescricaoSessao, Faltas, Indicador, SeloSessao, Vazio } from "@/components/ui";
 import { faltasDasSessoes, jogadoresDasMesas } from "@/lib/mesas";
 import { dataDoLancamento, nomeDaSessao } from "@/lib/labels";
 import type { Prisma } from "@/generated/prisma/client";
 import { hojeISO, intervaloDoMes, lerMes, mesAtual, rotuloMes } from "@/lib/datas";
-import { exigirGerente } from "@/lib/dal";
+import { exigirPainel } from "@/lib/dal";
 import { prisma } from "@/lib/db";
 import { valorSessaoDaMesa } from "@/lib/finance";
 import { formatarData, formatarMoeda } from "@/lib/format";
+import { dadosPix } from "@/lib/pix-qr";
 import { mensalidadesDoMes, valorOneshot } from "@/lib/sessoes";
-import { desfazerPagamento, excluirSessao, lancarMensalidadesDoMes, marcarPaga, marcarTodasPagas } from "./actions";
+import { desfazerPagamento, excluirSessao, lancarMensalidadesDoMes, marcarPaga, pagarSessoes } from "./actions";
 import { LancarMensalidades } from "./lancar-mensalidades";
 import { RegistrarSessaoForm } from "./registrar-form";
 
@@ -22,7 +24,7 @@ function texto(v: string | string[] | undefined) {
 }
 
 export default async function Page(props: PageProps<"/sessoes">) {
-  await exigirGerente();
+  const { perfil, ehGerente } = await exigirPainel();
   const sp = await props.searchParams;
   const mes = lerMes(texto(sp.mes)) ?? mesAtual();
   const status = ["a-receber", "pago"].includes(texto(sp.status)) ? texto(sp.status) : "";
@@ -67,16 +69,27 @@ export default async function Page(props: PageProps<"/sessoes">) {
 
   const porMestre = new Map<
     number,
-    { id: number; nome: string; chavePix: string | null; sessoes: number; total: number; aReceber: number }
+    { id: number; nome: string; chavePix: string | null; sessoes: number; total: number; aReceber: number; pendentes: number[] }
   >();
   for (const s of sessoesDoMes) {
-    const g = porMestre.get(s.mestre.id) ?? { ...s.mestre, sessoes: 0, total: 0, aReceber: 0 };
+    const g = porMestre.get(s.mestre.id) ?? { ...s.mestre, sessoes: 0, total: 0, aReceber: 0, pendentes: [] };
     if (s.tipo !== "MENSALIDADE") g.sessoes += 1;
     g.total += s.valorCentavos;
-    if (pendente(s)) g.aReceber += s.valorCentavos;
+    if (pendente(s)) {
+      g.aReceber += s.valorCentavos;
+      g.pendentes.push(s.id);
+    }
     porMestre.set(s.mestre.id, g);
   }
-  const resumo = [...porMestre.values()].sort((a, b) => a.nome.localeCompare(b.nome, "pt-BR"));
+  // o Pix de cada mestre já sai com o valor a receber do mês
+  const resumo = await Promise.all(
+    [...porMestre.values()]
+      .sort((a, b) => a.nome.localeCompare(b.nome, "pt-BR"))
+      .map(async (g) => ({
+        ...g,
+        pix: await dadosPix({ chavePix: g.chavePix, valorCentavos: g.aReceber, nome: g.nome, descricao: `Mesas ${mes}` }),
+      })),
+  );
   const params = { mestreId: mestreId ? String(mestreId) : undefined, status: status || undefined };
   const temFiltro = !!(mestreId || status);
 
@@ -97,7 +110,7 @@ export default async function Page(props: PageProps<"/sessoes">) {
         <Indicador rotulo="Pago" valor={formatarMoeda(total - aReceber)} destaque="verde" />
       </div>
 
-      <div className="grid gap-6 lg:grid-cols-[1fr_20rem]">
+      <div className={`grid gap-6 ${ehGerente ? "lg:grid-cols-[1fr_20rem]" : ""}`}>
         <div className="min-w-0 space-y-6">
           <form method="get" className="cartao grid gap-3 p-4 sm:grid-cols-[1fr_1fr_auto]">
             <input type="hidden" name="mes" value={mes} />
@@ -119,7 +132,7 @@ export default async function Page(props: PageProps<"/sessoes">) {
                 Filtrar
               </button>
               {temFiltro && (
-                <Link href={`/sessoes?mes=${mes}`} className="btn-secundario">
+                <Link perfil={perfil} href={`/sessoes?mes=${mes}`} className="btn-secundario">
                   Limpar
                 </Link>
               )}
@@ -151,7 +164,7 @@ export default async function Page(props: PageProps<"/sessoes">) {
                       <td>
                         {s.mesa ? (
                           <span className="inline-flex flex-wrap items-center gap-1.5">
-                            <Link href={`/mesas/${s.mesa.id}`} className="link">
+                            <Link perfil={perfil} href={`/mesas/${s.mesa.id}`} className="link">
                               {s.mesa.nome}
                             </Link>
                             <DescricaoSessao sessao={s} semNome />
@@ -181,18 +194,20 @@ export default async function Page(props: PageProps<"/sessoes">) {
                               </BotaoEnviar>
                             </form>
                           ) : null}
-                          <form action={excluirSessao.bind(null, s.id)}>
-                            <BotaoConfirmar
-                              className="btn-perigo"
-                              confirmacao={
-                                s.tipo === "MENSALIDADE"
-                                  ? `Excluir a mensalidade de ${nomeDaSessao(s)} de ${dataDoLancamento(s)}? Ela pode ser lançada de novo, com os alunos atuais.`
-                                  : `Excluir a sessão de ${nomeDaSessao(s)} em ${formatarData(s.data)}?`
-                              }
-                            >
-                              Excluir
-                            </BotaoConfirmar>
-                          </form>
+                          {ehGerente && (
+                            <form action={excluirSessao.bind(null, s.id)}>
+                              <BotaoConfirmar
+                                className="btn-perigo"
+                                confirmacao={
+                                  s.tipo === "MENSALIDADE"
+                                    ? `Excluir a mensalidade de ${nomeDaSessao(s)} de ${dataDoLancamento(s)}? Ela pode ser lançada de novo, com os alunos atuais.`
+                                    : `Excluir a sessão de ${nomeDaSessao(s)} em ${formatarData(s.data)}?`
+                                }
+                              >
+                                Excluir
+                              </BotaoConfirmar>
+                            </form>
+                          )}
                         </div>
                       </td>
                     </tr>
@@ -231,7 +246,7 @@ export default async function Page(props: PageProps<"/sessoes">) {
                     return (
                       <tr key={m.mesaId}>
                         <td>
-                          <Link href={`/mesas/${m.mesaId}`} className="link">
+                          <Link perfil={perfil} href={`/mesas/${m.mesaId}`} className="link">
                             {m.mesa}
                           </Link>
                         </td>
@@ -294,14 +309,13 @@ export default async function Page(props: PageProps<"/sessoes">) {
                       <td>
                         <div className="flex justify-end">
                           {g.aReceber > 0 ? (
-                            <form action={marcarTodasPagas.bind(null, g.id, mes)}>
-                              <BotaoConfirmar
-                                className="btn-primario whitespace-nowrap"
-                                confirmacao={`Marcar como pago tudo o que ${g.nome} tem a receber de ${rotuloMes(mes)} (${formatarMoeda(g.aReceber)})?`}
-                              >
-                                Marcar tudo como pago
-                              </BotaoConfirmar>
-                            </form>
+                            <BotaoPagar
+                              nome={g.nome}
+                              valorCentavos={g.aReceber}
+                              referencia={`A receber de ${rotuloMes(mes)}`}
+                              pix={g.pix}
+                              acao={pagarSessoes.bind(null, g.id, g.pendentes)}
+                            />
                           ) : (
                             <span className="text-xs text-emerald-700">Tudo pago</span>
                           )}
@@ -315,22 +329,24 @@ export default async function Page(props: PageProps<"/sessoes">) {
           </section>
         </div>
 
-        <aside className="h-fit lg:sticky lg:top-8">
-          <RegistrarSessaoForm
-            hoje={hojeISO()}
-            valorOneshotCentavos={await valorOneshot()}
-            mestres={mestres.filter((m) => m.ativo).map(({ id, nome }) => ({ id, nome }))}
-            mesas={mesasAtivas.map((m) => ({
-              id: m.id,
-              nome: m.nome,
-              detalhe: m.tipoMesa.nome,
-              porAluno: m.tipoMesa.pagamentoMestre === "POR_ALUNO",
-              jogadores: jogadores.de(m.id),
-              mestreId: m.mestreId,
-              valorCentavos: valorSessaoDaMesa(m, m.tipoMesa),
-            }))}
-          />
-        </aside>
+        {ehGerente && (
+          <aside className="h-fit lg:sticky lg:top-8">
+            <RegistrarSessaoForm
+              hoje={hojeISO()}
+              valorOneshotCentavos={await valorOneshot()}
+              mestres={mestres.filter((m) => m.ativo).map(({ id, nome }) => ({ id, nome }))}
+              mesas={mesasAtivas.map((m) => ({
+                id: m.id,
+                nome: m.nome,
+                detalhe: m.tipoMesa.nome,
+                porAluno: m.tipoMesa.pagamentoMestre === "POR_ALUNO",
+                jogadores: jogadores.de(m.id),
+                mestreId: m.mestreId,
+                valorCentavos: valorSessaoDaMesa(m, m.tipoMesa),
+              }))}
+            />
+          </aside>
+        )}
       </div>
     </>
   );

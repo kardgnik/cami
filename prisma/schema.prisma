@@ -181,6 +181,20 @@ model TipoMesa {
   @@map("tipos_mesa")
 }
 
+/// Acesso do financeiro (ex.: o Felipe): vê a visão geral, a lista de mestres e as
+/// sessões e paga os mestres. Não cadastra nem edita nada. Criado pelo gerente em "Acessos".
+model Financeiro {
+  id        Int      @id @default(autoincrement())
+  nome      String
+  usuario   String   @unique
+  senhaHash String
+  ativo     Boolean  @default(true)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@map("financeiros")
+}
+
 /// Quem conduz as mesas. Acessa o painel do mestre com nome de usuário e senha.
 model Mestre {
   id        Int      @id @default(autoincrement())

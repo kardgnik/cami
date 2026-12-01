@@ -3,11 +3,11 @@
 import { useActionState } from "react";
 import { Campo, Erro } from "@/components/form";
 import type { EstadoForm } from "@/lib/validations";
-import { trocarSenha } from "../actions";
 import { FormAcao } from "@/components/form-acao";
 
-export function SenhaForm() {
-  const [estado, enviar, pendente] = useActionState(trocarSenha, {} as EstadoForm);
+/** Troca da própria senha (mestre ou financeiro): a action confere a senha atual. */
+export function SenhaForm({ acao }: { acao: (estado: EstadoForm, formData: FormData) => Promise<EstadoForm> }) {
+  const [estado, enviar, pendente] = useActionState(acao, {} as EstadoForm);
   return (
     <FormAcao key={estado.sucesso ? "ok" : "form"} acao={enviar} className="cartao max-w-md space-y-4 p-6">
       <Campo

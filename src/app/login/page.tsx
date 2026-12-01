@@ -24,7 +24,7 @@ export default function LoginPage(props: PageProps<"/login">) {
       <AlternarTema className="absolute top-4 right-4" />
       <div className="w-full max-w-sm rounded-xl border border-slate-200 bg-white p-8 shadow-sm">
         <h1 className="text-xl font-semibold text-slate-900">Gestão de Mesas</h1>
-        <p className="mt-1 text-sm text-slate-500">Acesso do gerente e dos mestres.</p>
+        <p className="mt-1 text-sm text-slate-500">Acesso do gerente, do financeiro e dos mestres.</p>
         <Suspense fallback={<LoginForm de="" />}>
           <FormularioComDestino searchParams={props.searchParams} />
         </Suspense>

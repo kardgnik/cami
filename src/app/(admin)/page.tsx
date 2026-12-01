@@ -1,8 +1,8 @@
-import Link from "next/link";
 import type { ReactNode } from "react";
+import { LinkDoPerfil as Link } from "@/components/link-do-perfil";
 import { Cabecalho, Indicador, Vazio } from "@/components/ui";
 import { financeiroDaAssinatura, somar } from "@/lib/assinaturas";
-import { exigirGerente } from "@/lib/dal";
+import { exigirPainel } from "@/lib/dal";
 import { hojeISO, intervaloDoMes, mesAtual, rotuloMes } from "@/lib/datas";
 import { prisma } from "@/lib/db";
 import { type ResultadoLiquido, custoMensalPrevistoDaMesa, custoPrevistoComMestres } from "@/lib/finance";
@@ -31,7 +31,7 @@ function agrupar<T>(itens: T[], chave: (t: T) => string, mensal: (t: T) => Resul
 }
 
 export default async function Page() {
-  await exigirGerente();
+  const { perfil } = await exigirPainel();
   const mes = mesAtual();
   const { inicio, fim } = intervaloDoMes(mes);
 
@@ -164,7 +164,7 @@ export default async function Page() {
         </Indicador>
         <Indicador rotulo="Jogadores ativos" valor={String(jogadoresAtivos)}>
           {jogadoresInadimplentes > 0 ? (
-            <Link href="/jogadores?status=INADIMPLENTE" className="text-amber-700 hover:underline">
+            <Link perfil={perfil} href="/jogadores?status=INADIMPLENTE" className="text-amber-700 hover:underline">
               {jogadoresInadimplentes} com assinatura inadimplente
             </Link>
           ) : (
@@ -179,17 +179,17 @@ export default async function Page() {
           {mensalidades.some((m) => m.lancada) && " + mensalidades"}
         </Indicador>
         <Indicador rotulo="A pagar aos mestres" valor={formatarMoeda(totalAPagar)} destaque={totalAPagar > 0 ? "ambar" : undefined}>
-          <Link href="/sessoes?status=a-receber" className="hover:underline">
+          <Link perfil={perfil} href="/sessoes?status=a-receber" className="hover:underline">
             Ver o que falta pagar
           </Link>
         </Indicador>
         <Indicador rotulo="Mesas ativas" valor={String(mesasAtivas.length)}>
           {mesasSemMestre > 0 ? (
-            <Link href="/mesas" className="text-amber-700 hover:underline">
+            <Link perfil={perfil} href="/mesas" className="text-amber-700 hover:underline">
               {mesasSemMestre} sem mestre
             </Link>
           ) : (
-            <Link href="/mesas" className="hover:underline">
+            <Link perfil={perfil} href="/mesas" className="hover:underline">
               Ver mesas
             </Link>
           )}
@@ -203,7 +203,7 @@ export default async function Page() {
             : `Há ${mensalidadesALancar.length} mensalidades por aluno`}{" "}
           de {rotuloMes(mes)} ainda não lançada{mensalidadesALancar.length === 1 ? "" : "s"} (
           {formatarMoeda(mensalidadesALancar.reduce((t, m) => t + m.valorCentavos, 0))}).{" "}
-          <Link href="/sessoes" className="link">
+          <Link perfil={perfil} href="/sessoes" className="link">
             Lançar em Sessões e pagamentos
           </Link>
           .
@@ -223,7 +223,7 @@ export default async function Page() {
           <ul className="mt-1 text-xs">
             {promocoesAcabando.slice(0, 8).map((p) => (
               <li key={p.id}>
-                <Link href={`/jogadores/${p.jogadorId}`} className="link">
+                <Link perfil={perfil} href={`/jogadores/${p.jogadorId}`} className="link">
                   {p.nome}
                 </Link>{" "}
                 · até {formatarData(p.fim)} · +{formatarMoeda(p.aumento)}/mês
@@ -245,19 +245,19 @@ export default async function Page() {
         <div className="cartao mt-6">
           <Vazio>
             Nada por aqui ainda. Para começar, cadastre{" "}
-            <Link href="/planos/novo" className="link">
+            <Link perfil={perfil} href="/planos/novo" className="link">
               planos
             </Link>
             ,{" "}
-            <Link href="/mestres/novo" className="link">
+            <Link perfil={perfil} href="/mestres/novo" className="link">
               mestres
             </Link>{" "}
             e{" "}
-            <Link href="/mesas/novo" className="link">
+            <Link perfil={perfil} href="/mesas/novo" className="link">
               mesas
             </Link>
             , depois{" "}
-            <Link href="/jogadores/novo" className="link">
+            <Link perfil={perfil} href="/jogadores/novo" className="link">
               jogadores
             </Link>{" "}
             com suas assinaturas.
@@ -285,7 +285,7 @@ export default async function Page() {
                   {porMestre.map((m) => (
                     <tr key={m.id}>
                       <td className="font-medium">
-                        <Link href={`/mestres/${m.id}`} className="link">
+                        <Link perfil={perfil} href={`/mestres/${m.id}`} className="link">
                           {m.nome}
                         </Link>
                       </td>

@@ -231,6 +231,18 @@ export const mestreEditarSchema = z.object({
     .pipe(senhaNova.nullable()),
 });
 
+/** Acesso do financeiro: só nome, usuário e senha. */
+export const financeiroCriarSchema = z.object({ nome, usuario, senha: senhaNova });
+export const financeiroEditarSchema = z.object({
+  nome,
+  usuario,
+  senha: z
+    .string()
+    .optional()
+    .transform((v) => (v ? v : null))
+    .pipe(senhaNova.nullable()),
+});
+
 const camposSessao = {
   tipo: z.enum(["NORMAL", "REPOSICAO", "EXTRA", "DUPLA", "ONESHOT"], { error: "Selecione o tipo de sessão." }),
   /** Mesa: obrigatória, exceto em oneshot (ignorada nesse caso). */

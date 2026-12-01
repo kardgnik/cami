@@ -3,7 +3,9 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 
-const LINKS = [
+type ItemMenu = { href: string; rotulo: string };
+
+const LINKS_GERENTE: ItemMenu[] = [
   { href: "/", rotulo: "Visão geral" },
   { href: "/jogadores", rotulo: "Jogadores" },
   { href: "/mesas", rotulo: "Mesas" },
@@ -13,17 +15,25 @@ const LINKS = [
   { href: "/tipos-mesa", rotulo: "Tipos de mesa" },
   { href: "/plataformas", rotulo: "Plataformas" },
   { href: "/metodos-pagamento", rotulo: "Métodos de pagamento" },
-] as const;
+  { href: "/acessos", rotulo: "Acessos" },
+];
 
-export function NavLinks() {
-  return <ListaLinks caminho={usePathname()} />;
+const LINKS_FINANCEIRO: ItemMenu[] = [
+  { href: "/", rotulo: "Visão geral" },
+  { href: "/mestres", rotulo: "Mestres" },
+  { href: "/sessoes", rotulo: "Sessões e pagamentos" },
+  { href: "/minha-senha", rotulo: "Trocar senha" },
+];
+
+export function NavLinks({ financeiro = false }: { financeiro?: boolean }) {
+  return <ListaLinks caminho={usePathname()} financeiro={financeiro} />;
 }
 
 /** Sem `caminho` (fallback do Suspense), renderiza os links sem destaque. */
-export function ListaLinks({ caminho }: { caminho?: string }) {
+export function ListaLinks({ caminho, financeiro = false }: { caminho?: string; financeiro?: boolean }) {
   return (
     <nav className="flex gap-1 overflow-x-auto md:flex-col">
-      {LINKS.map((l) => {
+      {(financeiro ? LINKS_FINANCEIRO : LINKS_GERENTE).map((l) => {
         const ativo = !!caminho && (l.href === "/" ? caminho === "/" : caminho.startsWith(l.href));
         return (
           <Link

@@ -55,7 +55,7 @@ export function MestreForm({
           name="chavePix"
           defaultValue={v.chavePix}
           erros={estado.erros?.chavePix}
-          ajuda="Aparece no resumo de pagamentos."
+          ajuda="CPF, CNPJ, celular, e-mail ou chave aleatória. Gera o QR code na hora de pagar."
         />
       </div>
       <Erro mensagem={estado.mensagem} />

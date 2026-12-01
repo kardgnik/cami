@@ -1,8 +1,8 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
-import { intervaloDoMes, lerMes, rotuloMes } from "@/lib/datas";
-import { exigirGerente } from "@/lib/dal";
+import { lerMes, rotuloMes } from "@/lib/datas";
+import { exigirGerente, exigirPainel } from "@/lib/dal";
 import { prisma } from "@/lib/db";
 import { lancarMensalidades, limparFaltasSemSessao, registrarSessaoComRegras } from "@/lib/sessoes";
 import { lerFormulario, sessaoAdminSchema, validar, type EstadoForm } from "@/lib/validations";
@@ -23,14 +23,16 @@ export async function registrarSessao(_: EstadoForm, formData: FormData): Promis
   return { sucesso: res.mensagem.includes(" para ") ? res.mensagem : `${res.mensagem} Mestre: ${mestre.nome}.` };
 }
 
+// Pagamentos: o gerente e o financeiro. Registrar e excluir sessões: só o gerente.
+
 export async function marcarPaga(id: number) {
-  await exigirGerente();
+  await exigirPainel();
   await prisma.sessao.updateMany({ where: { id, pagoEm: null, valorCentavos: { gt: 0 } }, data: { pagoEm: new Date() } });
   revalidatePath("/", "layout");
 }
 
 export async function desfazerPagamento(id: number) {
-  await exigirGerente();
+  await exigirPainel();
   // updateMany/deleteMany: um segundo clique num item que já mudou não vira erro
   await prisma.sessao.updateMany({ where: { id }, data: { pagoEm: null } });
   revalidatePath("/", "layout");
@@ -46,7 +48,7 @@ export async function excluirSessao(id: number) {
 
 /** Lança as mensalidades do mês das mesas pagas por aluno que ainda não têm lançamento. */
 export async function lancarMensalidadesDoMes(mes: string): Promise<EstadoForm> {
-  await exigirGerente();
+  await exigirPainel();
   const mesValido = lerMes(mes);
   if (!mesValido) return { mensagem: "Mês inválido." };
   const criadas = await lancarMensalidades(mesValido);
@@ -57,14 +59,17 @@ export async function lancarMensalidadesDoMes(mes: string): Promise<EstadoForm> 
   };
 }
 
-/** Marca como pagas todas as sessões ainda não pagas de um mestre no mês (data da sessão). */
-export async function marcarTodasPagas(mestreId: number, mes: string) {
-  await exigirGerente();
-  const mesValido = lerMes(mes);
-  if (!mesValido) return;
-  const { inicio, fim } = intervaloDoMes(mesValido);
+/**
+ * Marca como pagos os lançamentos que formaram o valor mostrado no botão "Pagar".
+ * Recebe os ids (e não "tudo do mestre") para que uma sessão registrada enquanto a
+ * janela estava aberta não seja dada como paga sem ter entrado no valor do Pix.
+ */
+export async function pagarSessoes(mestreId: number, ids: number[]) {
+  await exigirPainel();
+  const lista = Array.isArray(ids) ? ids.filter((id) => Number.isSafeInteger(id)) : [];
+  if (lista.length === 0) return;
   await prisma.sessao.updateMany({
-    where: { mestreId, pagoEm: null, valorCentavos: { gt: 0 }, data: { gte: inicio, lt: fim } },
+    where: { id: { in: lista }, mestreId, pagoEm: null, valorCentavos: { gt: 0 } },
     data: { pagoEm: new Date() },
   });
   revalidatePath("/", "layout");

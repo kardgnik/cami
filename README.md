@@ -15,7 +15,7 @@ Sistema para administrar mesas de RPG por assinatura: jogadores, assinaturas, me
 - **Grupo fechado**: um plano pode ser marcado como "grupo fechado". Ao vincular uma mesa a uma assinatura desse plano, a mesa fica **sem vagas**: só entram nela outros jogadores com plano de grupo fechado (os integrantes do grupo).
 - **Mais de um plano por jogador**: cada assinatura tem o seu plano e as suas mesas. Quem joga numa mesa Especial e numa normal tem duas assinaturas ("+ Adicionar outro plano" na página do jogador).
 - **Valor promocional**: na assinatura, marque "Valor promocional por um período" e informe o valor (ex.: R$ 39,90 em vez de R$ 79,80) e a duração em meses; a data final é calculada a partir do início e pode ser ajustada. Até essa data vale o promocional; no dia seguinte a assinatura passa sozinha ao valor do plano, sem precisar editar nada. A visão geral avisa as promoções que terminam nos próximos 30 dias e quanto a receita sobe.
-- **Sessões**: o mestre registra no **painel do mestre** e a sessão já entra como "a receber". O valor é gravado no momento do registro, então mudanças de preço posteriores não alteram o histórico. O gerente **marca como paga** em "Sessões e pagamentos", uma por uma ou todas de um mestre no mês. Tipos de sessão:
+- **Sessões**: o mestre registra no **painel do mestre** e a sessão já entra como "a receber". O valor é gravado no momento do registro, então mudanças de preço posteriores não alteram o histórico. O gerente (ou o financeiro) **marca como paga** em "Sessões e pagamentos", uma por uma, ou usa **Pagar** para quitar o mês de um mestre (em "Mestres", **Pagar** quita tudo o que está pendente, de todos os meses). Tipos de sessão:
 
   | Tipo | Mesa | Valor pago ao mestre |
   |---|---|---|
@@ -35,12 +35,15 @@ Sistema para administrar mesas de RPG por assinatura: jogadores, assinaturas, me
 - **Plataformas** e **métodos de pagamento** têm taxa percentual e/ou fixa, descontada de cada cobrança.
 - **Visão geral** mostra **entrada e saída**: receita líquida das assinaturas (já sem taxas), custo previsto e real com mestres, valor a pagar aos mestres e o resultado do mês.
 
-Há dois acessos, pela mesma tela de login:
+Há três acessos, pela mesma tela de login:
 
 | Perfil | Acesso |
 |---|---|
 | Gerente | Painel completo. Criado pelo `npm run db:seed` com `ADMIN_USUARIO` e `ADMIN_PASSWORD`. |
+| Financeiro | Para quem cuida dos pagamentos. Vê a visão geral, a lista de mestres e "Sessões e pagamentos"; marca e desfaz pagamentos, lança as mensalidades e troca a própria senha. Não cadastra, edita nem exclui nada, e não abre jogadores, mesas, planos etc. O gerente cria o acesso em "Acessos" e pode desativá-lo a qualquer momento. |
 | Mestre | `/mestre`: registra sessões, vê as próprias mesas e quanto tem a receber, troca a senha. O gerente cria o acesso (usuário e senha) em "Mestres". Não vê nenhum dado financeiro da empresa. |
+
+**Pagar com Pix**: o botão **Pagar** abre uma janela com o valor, o **QR code Pix** e o código copia e cola, gerados a partir da chave Pix do mestre (CPF, CNPJ, celular, e-mail ou chave aleatória). O pagamento é feito no app do banco, que mostra o nome do titular da chave para conferir; depois, "Já paguei" marca como pagos exatamente os lançamentos que formaram aquele valor (uma sessão registrada enquanto a janela estava aberta continua a receber). Se o mestre não tiver chave, ou ela não for reconhecida, a janela avisa e só marca como pago.
 
 O login é por **nome de usuário** (letras minúsculas, números, ponto, hífen ou sublinhado), não por e-mail. E-mail é opcional em todo o sistema. No cadastro de jogador, nome e telefone são obrigatórios.
 
@@ -186,20 +189,22 @@ Em produção o cookie de sessão é marcado como `Secure`, então o site precis
 
 ```
 prisma/
-  schema.prisma        modelos: Gerente, Mestre, Jogador, Assinatura, Mesa, TipoMesa, Sessao, Plano, Plataforma, MetodoPagamento
+  schema.prisma        modelos: Gerente, Financeiro, Mestre, Jogador, Assinatura, Mesa, TipoMesa, Sessao, Plano, Plataforma, MetodoPagamento
   migrations/          migrações SQL
   seed.ts              gerente + cadastros iniciais
 src/
-  proxy.ts             redireciona para /login quem não tem sessão e separa gerente/mestre
+  proxy.ts             redireciona para /login quem não tem sessão e separa gerente/financeiro/mestre
   lib/
     finance.ts         cálculo de taxas e valor líquido (funções puras)
     format.ts          moeda, percentual e leitura de números em pt-BR
     validations.ts     schemas Zod dos formulários
     datas.ts           mês atual e intervalos no fuso de Brasília
-    session.ts, dal.ts sessão e verificação de gerente/mestre em páginas e actions
+    session.ts, dal.ts sessão e verificação de perfil em páginas e actions
+    pix.ts             Pix copia e cola (BR Code) para o QR code de pagamento
   app/
     login/             tela de login
-    (admin)/           painel do gerente (visão geral, jogadores, mesas, mestres, sessões, planos...)
+    (admin)/           painel do gerente (visão geral, jogadores, mesas, mestres, sessões, planos, acessos...)
+                       e do financeiro (visão geral, mestres e sessões, sem cadastros)
     mestre/            painel do mestre
 ```
 

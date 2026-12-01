@@ -5,7 +5,8 @@ import { cookies, headers } from "next/headers";
 const COOKIE = "sessao";
 const DURACAO_MS = 7 * 24 * 60 * 60 * 1000;
 
-export type Perfil = "gerente" | "mestre";
+export type Perfil = "gerente" | "financeiro" | "mestre";
+const PERFIS: readonly Perfil[] = ["gerente", "financeiro", "mestre"];
 export type Sessao = { perfil: Perfil; id: number; expiraEm: string };
 
 function chave() {
@@ -29,8 +30,8 @@ export async function lerToken(token: string | undefined): Promise<Sessao | null
   try {
     const { payload } = await jwtVerify(token, chave(), { algorithms: ["HS256"] });
     if (typeof payload.id !== "number") return null;
-    if (payload.perfil !== "gerente" && payload.perfil !== "mestre") return null;
-    return { perfil: payload.perfil, id: payload.id, expiraEm: String(payload.expiraEm) };
+    if (!PERFIS.includes(payload.perfil as Perfil)) return null;
+    return { perfil: payload.perfil as Perfil, id: payload.id, expiraEm: String(payload.expiraEm) };
   } catch {
     return null;
   }
@@ -77,4 +78,21 @@ export const NOME_COOKIE_SESSAO = COOKIE;
 /** Página inicial de cada perfil. */
 export function inicioDoPerfil(perfil: Perfil) {
   return perfil === "mestre" ? "/mestre" : "/";
+}
+
+/** Páginas que o financeiro (acesso de pagamentos, sem poder de cadastro) pode abrir. */
+const PAGINAS_DO_FINANCEIRO = ["/", "/sessoes", "/mestres", "/minha-senha"];
+
+/**
+ * O perfil pode abrir esse caminho? Usado no proxy (checagem otimista) e para validar
+ * o destino depois do login. A verificação definitiva fica em cada página (lib/dal.ts).
+ * - mestre: só /mestre e subpáginas;
+ * - financeiro: só as páginas da lista acima (sem subpáginas de cadastro);
+ * - gerente: tudo, menos a área do mestre e a senha do financeiro.
+ */
+export function caminhoPermitido(perfil: Perfil, caminho: string) {
+  const areaDoMestre = caminho === "/mestre" || caminho.startsWith("/mestre/");
+  if (perfil === "mestre") return areaDoMestre;
+  if (perfil === "financeiro") return PAGINAS_DO_FINANCEIRO.includes(caminho);
+  return !areaDoMestre && caminho !== "/minha-senha";
 }
