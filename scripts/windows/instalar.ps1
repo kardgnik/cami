@@ -49,10 +49,10 @@ function CriarBancoLocal([string]$psql, [string]$servidor, [string]$porta, [stri
 
         $existeUsuario = [string](& $psql @base -c "SELECT 1 FROM pg_roles WHERE rolname = 'cami'")
         if ($existeUsuario.Trim() -eq '1') {
-            Executar $psql ($base + @('-c', "ALTER ROLE cami WITH LOGIN CREATEDB PASSWORD '$senhaApp'"))
+            Executar $psql ($base + @('-c', "ALTER ROLE cami WITH LOGIN NOCREATEDB PASSWORD '$senhaApp'"))
         }
         else {
-            Executar $psql ($base + @('-c', "CREATE ROLE cami WITH LOGIN CREATEDB PASSWORD '$senhaApp'"))
+            Executar $psql ($base + @('-c', "CREATE ROLE cami WITH LOGIN NOCREATEDB PASSWORD '$senhaApp'"))
         }
         $existeBanco = [string](& $psql @base -c "SELECT 1 FROM pg_database WHERE datname = 'cami'")
         if ($existeBanco.Trim() -ne '1') {

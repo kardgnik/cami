@@ -1,14 +1,13 @@
 "use server";
 
-import bcrypt from "bcryptjs";
 import { revalidatePath } from "next/cache";
 import { exigirMestre } from "@/lib/dal";
+import { trocarPropriaSenha } from "@/lib/senha";
 import { prisma } from "@/lib/db";
 import { limparFaltasSemSessao, registrarSessaoComRegras } from "@/lib/sessoes";
 import {
   lerFormulario,
   sessaoSchema,
-  trocarSenhaSchema,
   validar,
   type EstadoForm,
 } from "@/lib/validations";
@@ -47,17 +46,5 @@ export async function excluirSessao(id: number) {
 
 export async function trocarSenha(_: EstadoForm, formData: FormData): Promise<EstadoForm> {
   const mestre = await exigirMestre();
-  const r = validar(trocarSenhaSchema, formData);
-  if (!r.ok) return r.estado;
-
-  const atual = await prisma.mestre.findUniqueOrThrow({ where: { id: mestre.id }, select: { senhaHash: true } });
-  if (!(await bcrypt.compare(r.dados.senhaAtual, atual.senhaHash))) {
-    return { erros: { senhaAtual: ["Senha atual incorreta."] } };
-  }
-
-  await prisma.mestre.update({
-    where: { id: mestre.id },
-    data: { senhaHash: await bcrypt.hash(r.dados.novaSenha, 12) },
-  });
-  return { sucesso: "Senha alterada." };
+  return trocarPropriaSenha("mestre", mestre.id, formData);
 }

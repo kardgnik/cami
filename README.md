@@ -151,6 +151,10 @@ Para trocar o usuário ou a senha do gerente, altere `ADMIN_USUARIO`/`ADMIN_PASS
 
 Instalações feitas antes do login por usuário tinham `ADMIN_EMAIL` no `.env`. Nesse caso o usuário do gerente passa a ser a parte antes do `@` (ex.: `gerente@empresa.com` → `gerente`), e o mesmo vale para os mestres já cadastrados.
 
+## Segurança
+
+Resumo da auditoria, do que foi corrigido e dos riscos que continuam: [docs/SEGURANCA.md](docs/SEGURANCA.md). Trocar a senha de alguém (ou a pessoa trocar a própria) desconecta na hora os outros aparelhos dessa conta.
+
 ## Acesso pela internet (Cloudflare Tunnel)
 
 Para acessar por um subdomínio (ex.: `https://mdl.luisk.com.br`) sem abrir portas no roteador:

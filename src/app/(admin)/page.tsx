@@ -151,7 +151,8 @@ export default async function Page() {
 
       <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
         <Indicador rotulo="Receita líquida / mês" valor={formatarMoeda(entrada.liquido)} destaque="verde">
-          Bruto {formatarMoeda(entrada.bruto)} − taxas {formatarMoeda(entrada.totalTaxas)}
+          Bruto {formatarMoeda(entrada.bruto)}{" "}
+          <span className="font-semibold text-red-700">− taxas {formatarMoeda(entrada.totalTaxas)}</span>
         </Indicador>
         <Indicador rotulo="Custo previsto com mestres / mês" valor={`− ${formatarMoeda(custoPrevisto)}`}>
           {mesasComMestre.length} mesa{mesasComMestre.length === 1 ? "" : "s"} com mestre

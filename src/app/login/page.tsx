@@ -5,12 +5,17 @@ import { LoginForm } from "./login-form";
 export const metadata = { title: "Entrar · Gestão de Mesas" };
 
 async function FormularioComDestino({ searchParams }: { searchParams: PageProps<"/login">["searchParams"] }) {
-  const { de, inativo } = await searchParams;
+  const { de, inativo, expirada } = await searchParams;
   return (
     <>
       {inativo !== undefined && (
         <p className="mt-4 rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-sm text-amber-900">
           Seu acesso foi desativado. Fale com o gerente.
+        </p>
+      )}
+      {expirada !== undefined && inativo === undefined && (
+        <p className="mt-4 rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-sm text-amber-900">
+          A senha desta conta foi alterada. Entre de novo com a senha nova.
         </p>
       )}
       <LoginForm de={typeof de === "string" ? de : ""} />

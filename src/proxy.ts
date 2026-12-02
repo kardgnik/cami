@@ -15,9 +15,13 @@ export default async function proxy(req: NextRequest) {
   const sessao = await lerToken(req.cookies.get(NOME_COOKIE_SESSAO)?.value);
 
   if (caminho === "/login") {
-    return sessao && !req.nextUrl.searchParams.has("inativo")
-      ? NextResponse.redirect(new URL(inicioDoPerfil(sessao.perfil), req.nextUrl))
-      : NextResponse.next();
+    // conta desativada ou senha trocada: a página avisa e o cookie velho é apagado
+    if (req.nextUrl.searchParams.has("inativo") || req.nextUrl.searchParams.has("expirada")) {
+      const res = NextResponse.next();
+      res.cookies.delete(NOME_COOKIE_SESSAO);
+      return res;
+    }
+    return sessao ? NextResponse.redirect(new URL(inicioDoPerfil(sessao.perfil), req.nextUrl)) : NextResponse.next();
   }
   if (!sessao) {
     const url = new URL("/login", req.nextUrl);

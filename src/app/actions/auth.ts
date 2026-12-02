@@ -53,6 +53,8 @@ export async function entrar(_: EstadoForm, formData: FormData): Promise<EstadoF
     limite.usuario.bloqueadoPor(chaves.usuario),
   );
   if (espera > 0) {
+    // fica no registro do servidor (janela do iniciar.bat) para quem quiser conferir ataques
+    console.warn(`[login] bloqueado por excesso de tentativas: usuário "${r.dados.usuario}", endereço ${ip}`);
     const minutos = Math.ceil(espera / 60);
     return {
       mensagem: `Muitas tentativas sem sucesso. Aguarde ${minutos} minuto${minutos === 1 ? "" : "s"} e tente de novo.`,
@@ -70,7 +72,7 @@ export async function entrar(_: EstadoForm, formData: FormData): Promise<EstadoF
   }
   limite.usuarioNoIp.limpar(chaves.usuarioNoIp);
 
-  await criarSessao(conta.perfil, conta.id);
+  await criarSessao(conta.perfil, conta.id, conta.senhaHash);
   const inicio = inicioDoPerfil(conta.perfil);
   const destino = String(formData.get("de") ?? "");
   // só aceita caminhos internos da área do próprio perfil (evita redirecionamento aberto)

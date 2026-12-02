@@ -2,15 +2,40 @@ import "server-only";
 import { cache } from "react";
 import { redirect } from "next/navigation";
 import { prisma } from "./db";
-import { inicioDoPerfil, lerSessao } from "./session";
+import { impressaoDaSenha, inicioDoPerfil, lerSessao, type Sessao } from "./session";
+
+/**
+ * Confere a sessão no banco: a conta ainda existe, está ativa e a senha é a mesma de
+ * quando a pessoa entrou. Senão, manda para o login (o proxy apaga o cookie):
+ * - conta desativada ou apagada: /login?inativo=1
+ * - senha trocada (por ela ou pelo gerente): /login?expirada=1
+ */
+async function conferirConta(sessao: Sessao) {
+  const select = { senhaHash: true } as const;
+  const conta =
+    sessao.perfil === "gerente"
+      ? await prisma.gerente.findUnique({ where: { id: sessao.id }, select })
+      : sessao.perfil === "financeiro"
+        ? await prisma.financeiro.findUnique({ where: { id: sessao.id }, select: { ...select, ativo: true } })
+        : await prisma.mestre.findUnique({ where: { id: sessao.id }, select: { ...select, ativo: true } });
+  if (!conta || ("ativo" in conta && !conta.ativo)) redirect("/login?inativo=1");
+  if ((await impressaoDaSenha(conta.senhaHash)) !== sessao.v) redirect("/login?expirada=1");
+}
+
+/** Sessão válida e conferida no banco (ou redireciona para o login). Uma vez por requisição. */
+const sessaoConferida = cache(async () => {
+  const sessao = await lerSessao();
+  if (!sessao) redirect("/login");
+  await conferirConta(sessao);
+  return sessao;
+});
 
 /**
  * Garante que há um gerente logado. Deve ser chamada em toda página e em toda
  * server action do painel administrativo: o proxy faz só uma checagem otimista.
  */
 export const exigirGerente = cache(async () => {
-  const sessao = await lerSessao();
-  if (!sessao) redirect("/login");
+  const sessao = await sessaoConferida();
   if (sessao.perfil !== "gerente") redirect(inicioDoPerfil(sessao.perfil));
   return sessao;
 });
@@ -21,13 +46,9 @@ export const exigirGerente = cache(async () => {
  * Devolve `ehGerente` para a página esconder o que só o gerente pode fazer.
  */
 export const exigirPainel = cache(async () => {
-  const sessao = await lerSessao();
-  if (!sessao) redirect("/login");
-  if (sessao.perfil === "gerente") return { ...sessao, ehGerente: true as boolean };
-  if (sessao.perfil !== "financeiro") redirect(inicioDoPerfil(sessao.perfil));
-  const financeiro = await prisma.financeiro.findUnique({ where: { id: sessao.id }, select: { ativo: true } });
-  if (!financeiro?.ativo) redirect("/login?inativo=1");
-  return { ...sessao, ehGerente: false as boolean };
+  const sessao = await sessaoConferida();
+  if (sessao.perfil === "mestre") redirect(inicioDoPerfil(sessao.perfil));
+  return { ...sessao, ehGerente: (sessao.perfil === "gerente") as boolean };
 });
 
 /** Garante que há um financeiro ativo logado (página de troca de senha dele). */
@@ -43,13 +64,10 @@ export const exigirFinanceiro = cache(async () => {
  * mestre desativado perca o acesso imediatamente.
  */
 export const exigirMestre = cache(async () => {
-  const sessao = await lerSessao();
-  if (!sessao) redirect("/login");
+  const sessao = await sessaoConferida();
   if (sessao.perfil !== "mestre") redirect(inicioDoPerfil(sessao.perfil));
-  const mestre = await prisma.mestre.findUnique({
+  return prisma.mestre.findUniqueOrThrow({
     where: { id: sessao.id },
     select: { id: true, nome: true, usuario: true, ativo: true },
   });
-  if (!mestre || !mestre.ativo) redirect("/login?inativo=1");
-  return mestre;
 });
