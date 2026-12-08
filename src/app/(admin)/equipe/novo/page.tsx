@@ -10,7 +10,7 @@ export default async function Page() {
   return (
     <>
       <Cabecalho titulo="Nova pessoa na equipe" voltar={{ href: "/equipe", rotulo: "Equipe" }} />
-      <MembroForm acao={criarMembro} inicial={{ nome: "", funcao: "", salarioCentavos: "", observacoes: "" }} />
+      <MembroForm acao={criarMembro} inicial={{ nome: "", funcao: "", salarioCentavos: "", chavePix: "", observacoes: "" }} />
     </>
   );
 }

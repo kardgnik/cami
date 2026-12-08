@@ -235,7 +235,7 @@ describe("faltas na sessão", () => {
 describe("membroEquipeSchema", () => {
   it("salário em reais vira centavos; função e observações vazias viram null", () => {
     const r = validar(membroEquipeSchema, fd({ nome: " Felipe ", funcao: "", salarioCentavos: "1.500,50", observacoes: "" }));
-    expect(r.ok && r.dados).toEqual({ nome: "Felipe", funcao: null, salarioCentavos: 150050, observacoes: null });
+    expect(r.ok && r.dados).toEqual({ nome: "Felipe", funcao: null, salarioCentavos: 150050, chavePix: null, observacoes: null });
   });
   it("exige salário maior que zero", () => {
     for (const salarioCentavos of ["", "0", "abc"]) {

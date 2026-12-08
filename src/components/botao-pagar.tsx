@@ -7,7 +7,7 @@ import type { DadosPix } from "@/lib/pix-qr";
 const moeda = new Intl.NumberFormat("pt-BR", { style: "currency", currency: "BRL" });
 
 /**
- * "Pagar" um mestre: abre uma janela com o QR code do Pix (se o mestre tiver chave
+ * "Pagar" um mestre ou um salário da equipe: abre uma janela com o QR code do Pix (se houver chave
  * reconhecida), o copia e cola e o botão que marca o valor como pago. O pagamento em
  * si é feito no app do banco; aqui só fica registrado.
  */
@@ -88,7 +88,7 @@ export function BotaoPagar({
             <p className="rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-sm text-amber-900">
               {pix.chave
                 ? `Não deu para gerar o QR code com a chave "${pix.chave}". Pague pelo app do banco usando essa chave.`
-                : "Este mestre não tem chave Pix cadastrada. Pague como combinado e depois confirme aqui."}
+                : `${nome} não tem chave Pix cadastrada. Pague como combinado e depois confirme aqui.`}
             </p>
           )}
 

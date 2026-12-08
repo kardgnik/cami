@@ -6,7 +6,7 @@ import { AreaTexto, Campo, Erro } from "@/components/form";
 import { FormAcao } from "@/components/form-acao";
 import type { EstadoForm } from "@/lib/validations";
 
-type Valores = { nome: string; funcao: string; salarioCentavos: string; observacoes: string };
+type Valores = { nome: string; funcao: string; salarioCentavos: string; chavePix: string; observacoes: string };
 
 export function MembroForm({
   acao,
@@ -29,18 +29,27 @@ export function MembroForm({
           erros={estado.erros?.funcao}
         />
       </div>
-      <Campo
-        rotulo="Salário mensal"
-        name="salarioCentavos"
-        inputMode="decimal"
-        placeholder="0,00"
-        prefixo="R$"
-        required
-        defaultValue={v.salarioCentavos}
-        erros={estado.erros?.salarioCentavos}
-        ajuda="Entra como custo mensal na visão geral enquanto a pessoa estiver ativa."
-        className="sm:max-w-xs"
-      />
+      <div className="grid gap-4 sm:grid-cols-2">
+        <Campo
+          rotulo="Salário mensal"
+          name="salarioCentavos"
+          inputMode="decimal"
+          placeholder="0,00"
+          prefixo="R$"
+          required
+          defaultValue={v.salarioCentavos}
+          erros={estado.erros?.salarioCentavos}
+          ajuda="Entra como custo mensal na visão geral enquanto a pessoa estiver ativa."
+        />
+        <Campo
+          rotulo="Chave Pix (opcional)"
+          name="chavePix"
+          autoComplete="off"
+          defaultValue={v.chavePix}
+          erros={estado.erros?.chavePix}
+          ajuda="CPF, CNPJ, celular, e-mail ou chave aleatória. Gera o QR code na hora de pagar."
+        />
+      </div>
       <AreaTexto
         rotulo="Observações (opcional)"
         name="observacoes"

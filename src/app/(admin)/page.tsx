@@ -36,7 +36,7 @@ export default async function Page() {
   const mes = mesDeReferencia();
   const { inicio, fim } = intervaloDoMes(mes);
 
-  const [assinaturasAtivas, jogadoresAtivos, jogadoresInadimplentes, mesasDoBanco, situacao, lancamentosMes, aPagar, mestres, mensalidades, equipe] =
+  const [assinaturasAtivas, jogadoresAtivos, jogadoresInadimplentes, mesasDoBanco, situacao, lancamentosMes, aPagar, mestres, mensalidades, equipe, salariosPagos] =
     await Promise.all([
       prisma.assinatura.findMany({
         where: { status: "ATIVO" },
@@ -55,7 +55,8 @@ export default async function Page() {
       prisma.sessao.groupBy({ by: ["mestreId"], where: { pagoEm: null }, _sum: { valorCentavos: true } }),
       prisma.mestre.findMany({ select: { id: true, nome: true, ativo: true }, orderBy: { nome: "asc" } }),
       mensalidadesDoMes(mes),
-      prisma.membroEquipe.aggregate({ where: { ativo: true }, _sum: { salarioCentavos: true }, _count: true }),
+      prisma.membroEquipe.findMany({ where: { ativo: true }, select: { id: true, salarioCentavos: true } }),
+      prisma.pagamentoSalario.findMany({ where: { mes: inicio }, select: { membroId: true } }),
     ]);
   // custo previsto: por sessão × sessões/mês ou, nas mesas pagas por aluno, alunos × valor por aluno
   const mesasAtivas = mesasDoBanco.map((m) => {
@@ -95,7 +96,9 @@ export default async function Page() {
   const mesasSemMestre = mesasAtivas.length - mesasComMestre.length;
   const custoPrevisto = mesasComMestre.reduce((t, m) => t + m.custo, 0);
   // salários fixos da equipe (só quem está ativo)
-  const custoEquipe = equipe._sum.salarioCentavos ?? 0;
+  const custoEquipe = equipe.reduce((t, m) => t + m.salarioCentavos, 0);
+  const pagosNoMes = new Set(salariosPagos.map((p) => p.membroId));
+  const salariosAPagar = equipe.filter((m) => !pagosNoMes.has(m.id)).reduce((t, m) => t + m.salarioCentavos, 0);
   const resultado = entrada.liquido - custoPrevisto - custoEquipe;
 
   // sessões do mês por mestre: a mensalidade entra no valor, mas não na contagem de sessões
@@ -161,12 +164,26 @@ export default async function Page() {
           {mesasComMestre.length} mesa{mesasComMestre.length === 1 ? "" : "s"} com mestre
         </Indicador>
         <Indicador rotulo="Salários da equipe / mês" valor={`− ${formatarMoeda(custoEquipe)}`}>
-          <Link perfil={perfil} href="/equipe" className="hover:underline">
-            {equipe._count === 0
-              ? ehGerente
-                ? "Cadastrar salários da equipe"
-                : "Nenhum salário cadastrado"
-              : `${equipe._count} pessoa${equipe._count === 1 ? "" : "s"} na equipe`}
+          <Link perfil={perfil} href={`/equipe?mes=${mes}`} className="hover:underline">
+            {equipe.length === 0 ? (
+              ehGerente ? (
+                "Cadastrar salários da equipe"
+              ) : (
+                "Nenhum salário cadastrado"
+              )
+            ) : (
+              <>
+                {equipe.length} pessoa{equipe.length === 1 ? "" : "s"} na equipe
+                {salariosAPagar > 0 ? (
+                  <span className="text-amber-700">
+                    {" "}
+                    · {formatarMoeda(salariosAPagar)} a pagar em {nomeDoMes(mes)}
+                  </span>
+                ) : (
+                  <span className="text-emerald-700"> · {nomeDoMes(mes)} pago</span>
+                )}
+              </>
+            )}
           </Link>
         </Indicador>
         <Indicador

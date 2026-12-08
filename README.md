@@ -35,7 +35,9 @@ Sistema para administrar mesas de RPG por assinatura: jogadores, assinaturas, me
   - Em todos os casos a confirmação diz o que vai junto. Para só parar de usar algo sem perder histórico, prefira **desativar**.
 - **Modo escuro**: botão no menu (e na tela de login). Sem escolha salva, segue o tema do sistema operacional.
 - **Plataformas** e **métodos de pagamento** têm taxa percentual e/ou fixa, descontada de cada cobrança.
-- **Equipe**: em "Equipe", o gerente cadastra quem recebe **salário mensal fixo** (nome, função e salário). Quem está ativo entra como custo na visão geral; desativar tira do custo sem apagar o cadastro. Os mestres não entram aqui, porque recebem por sessão.
+- **Equipe**: em "Equipe", o gerente cadastra quem recebe **salário mensal fixo** (nome, função, salário e chave Pix). Quem está ativo entra como custo na visão geral; desativar tira do custo sem apagar o cadastro. Os mestres não entram aqui, porque recebem por sessão.
+  - **Pagar salário**: a tela mostra um mês por vez (até o dia 5, o mês anterior), com o que já foi pago e o que falta. **Pagar** abre o mesmo QR code Pix dos mestres, com o salário e o mês; "Já paguei" marca como pago e grava o valor (um aumento depois não muda o que já foi pago). O gerente e o financeiro podem pagar e **desfazer**. Se o salário mudar enquanto a janela está aberta, nada é marcado e a tela volta com o valor novo.
+  - Quem já tem salário pago registrado não pode ser excluído, só desativado, para manter o histórico.
 - **Visão geral** mostra **entrada e saída**: receita líquida das assinaturas (já sem taxas), custo previsto e real com mestres, salários da equipe, valor a pagar aos mestres e o resultado do mês (receita líquida − mestres − equipe).
 
 Há três acessos, pela mesma tela de login:
@@ -43,7 +45,7 @@ Há três acessos, pela mesma tela de login:
 | Perfil | Acesso |
 |---|---|
 | Gerente | Painel completo. Criado pelo `npm run db:seed` com `ADMIN_USUARIO` e `ADMIN_PASSWORD`. |
-| Financeiro | Para quem cuida dos pagamentos. Vê a visão geral (sem os avisos do gerente), a lista de mestres (com o total a receber no fim), a equipe com os salários (só leitura) e "Sessões e pagamentos"; marca e desfaz pagamentos, lança as mensalidades e troca a própria senha. Não cadastra, edita nem exclui nada, e não abre jogadores, mesas, planos etc. O gerente cria o acesso em "Acessos" e pode desativá-lo a qualquer momento. |
+| Financeiro | Para quem cuida dos pagamentos. Vê a visão geral (sem os avisos do gerente), a lista de mestres (com o total a receber no fim), a equipe (vê os salários, paga e desfaz pagamentos, sem cadastrar) e "Sessões e pagamentos"; marca e desfaz pagamentos, lança as mensalidades e troca a própria senha. Não cadastra, edita nem exclui nada, e não abre jogadores, mesas, planos etc. O gerente cria o acesso em "Acessos" e pode desativá-lo a qualquer momento. |
 | Mestre | `/mestre`: registra sessões, vê as próprias mesas e quanto tem a receber, troca a senha. O gerente cria o acesso (usuário e senha) em "Mestres". Não vê nenhum dado financeiro da empresa. |
 
 **Mês das telas**: até o dia 5, a visão geral, "Sessões e pagamentos", a lista de mestres e o painel do mestre abrem no **mês anterior** (é quando se fecham os pagamentos dele); a partir do dia 6, no mês atual. As setas de mês continuam levando a qualquer mês.

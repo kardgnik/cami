@@ -362,6 +362,7 @@ export const membroEquipeSchema = z.object({
   nome,
   funcao: textoOpcional(80),
   salarioCentavos: decimal("o salário", { min: 1 }),
+  chavePix: textoOpcional(140),
   observacoes: textoOpcional(500),
 });
 

@@ -204,12 +204,32 @@ model MembroEquipe {
   nome            String
   funcao          String?
   salarioCentavos Int
+  /// Para o QR code do Pix ao pagar o salário.
+  chavePix        String?
   observacoes     String?
-  ativo           Boolean  @default(true)
-  createdAt       DateTime @default(now())
-  updatedAt       DateTime @updatedAt
+  ativo           Boolean            @default(true)
+  createdAt       DateTime           @default(now())
+  updatedAt       DateTime           @updatedAt
+  pagamentos      PagamentoSalario[]
 
   @@map("equipe")
+}
+
+/// Salário de um mês marcado como pago. O valor fica gravado: mudar o salário depois
+/// não altera o que já foi pago. Quem tem pagamentos não pode ser excluído (só desativado).
+model PagamentoSalario {
+  id            Int      @id @default(autoincrement())
+  membroId      Int
+  /// Mês de referência, gravado no dia 1º.
+  mes           DateTime @db.Date
+  valorCentavos Int
+  pagoEm        DateTime @default(now())
+
+  membro MembroEquipe @relation(fields: [membroId], references: [id], onDelete: Restrict)
+
+  @@unique([membroId, mes])
+  @@index([mes])
+  @@map("pagamentos_salario")
 }
 
 /// Quem conduz as mesas. Acessa o painel do mestre com nome de usuário e senha.

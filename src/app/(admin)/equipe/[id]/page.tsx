@@ -25,7 +25,7 @@ export default async function Page(props: PageProps<"/equipe/[id]">) {
         acoes={
           <BotaoExcluir
             acao={excluirMembro.bind(null, membro.id)}
-            confirmacao={`Excluir ${membro.nome} da equipe? Para só parar de contar o salário por um tempo, prefira desativar.`}
+            confirmacao={`Excluir ${membro.nome} da equipe? Para só parar de contar o salário, prefira desativar.`}
           />
         }
       />
@@ -35,6 +35,7 @@ export default async function Page(props: PageProps<"/equipe/[id]">) {
           nome: membro.nome,
           funcao: membro.funcao ?? "",
           salarioCentavos: paraInput(membro.salarioCentavos),
+          chavePix: membro.chavePix ?? "",
           observacoes: membro.observacoes ?? "",
         }}
       />
