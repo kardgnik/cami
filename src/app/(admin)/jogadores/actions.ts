@@ -108,9 +108,11 @@ async function salvarAssinatura(
     if (!mesa || (!mesa.ativo && !jaVinculadas.has(mesaId))) errosMesa.push("Uma das mesas selecionadas está indisponível.");
   }
 
-  // Capacidade: só ocupa vaga quem não está cancelado. Confere as mesas novas e,
+  // Capacidade: só ocupa vaga quem não está cancelado. Com "Passar do limite de jogadores"
+  // marcado, a mesa cheia aceita mais um (ex.: 7 numa mesa de 6); o grupo fechado continua valendo. Confere as mesas novas e,
   // se a assinatura estava cancelada e voltou a valer, também as que já tinha.
   // Mesa com grupo fechado (de outra assinatura) só aceita quem também tem plano de grupo fechado.
+  const excederCapacidade = formData.get("excederCapacidade") === "on";
   if (dados.status !== "CANCELADO") {
     const reativando = atual?.status === "CANCELADO";
     const situacao = await situacaoDasMesas({ mesaIds: dados.mesaIds, excetoAssinaturaId: atual?.id });
@@ -120,8 +122,10 @@ async function salvarAssinatura(
       const { ocupacao, fechada } = situacao.de(mesaId);
       if (fechada && !plano?.grupoFechado) {
         errosMesa.push(`A mesa ${mesa.nome} está fechada para um grupo.`);
-      } else if (ocupacao >= mesa.capacidade) {
-        errosMesa.push(`A mesa ${mesa.nome} está cheia (${ocupacao}/${mesa.capacidade}).`);
+      } else if (ocupacao >= mesa.capacidade && !excederCapacidade) {
+        errosMesa.push(
+          `A mesa ${mesa.nome} está cheia (${ocupacao}/${mesa.capacidade}). Para colocar mesmo assim, marque “Passar do limite de jogadores”.`,
+        );
       }
     }
   }

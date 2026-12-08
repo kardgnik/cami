@@ -36,7 +36,7 @@ export default async function Page() {
   const mes = mesDeReferencia();
   const { inicio, fim } = intervaloDoMes(mes);
 
-  const [assinaturasAtivas, jogadoresAtivos, jogadoresInadimplentes, mesasDoBanco, situacao, lancamentosMes, aPagar, mestres, mensalidades] =
+  const [assinaturasAtivas, jogadoresAtivos, jogadoresInadimplentes, mesasDoBanco, situacao, lancamentosMes, aPagar, mestres, mensalidades, equipe] =
     await Promise.all([
       prisma.assinatura.findMany({
         where: { status: "ATIVO" },
@@ -55,6 +55,7 @@ export default async function Page() {
       prisma.sessao.groupBy({ by: ["mestreId"], where: { pagoEm: null }, _sum: { valorCentavos: true } }),
       prisma.mestre.findMany({ select: { id: true, nome: true, ativo: true }, orderBy: { nome: "asc" } }),
       mensalidadesDoMes(mes),
+      prisma.membroEquipe.aggregate({ where: { ativo: true }, _sum: { salarioCentavos: true }, _count: true }),
     ]);
   // custo previsto: por sessão × sessões/mês ou, nas mesas pagas por aluno, alunos × valor por aluno
   const mesasAtivas = mesasDoBanco.map((m) => {
@@ -93,7 +94,9 @@ export default async function Page() {
   const mesasComMestre = mesasAtivas.filter((m) => m.mestres.length > 0);
   const mesasSemMestre = mesasAtivas.length - mesasComMestre.length;
   const custoPrevisto = mesasComMestre.reduce((t, m) => t + m.custo, 0);
-  const resultado = entrada.liquido - custoPrevisto;
+  // salários fixos da equipe (só quem está ativo)
+  const custoEquipe = equipe._sum.salarioCentavos ?? 0;
+  const resultado = entrada.liquido - custoPrevisto - custoEquipe;
 
   // sessões do mês por mestre: a mensalidade entra no valor, mas não na contagem de sessões
   const sessoesPorMestre = new Map<number, { sessoes: number; valor: number }>();
@@ -146,7 +149,7 @@ export default async function Page() {
     <>
       <Cabecalho
         titulo="Visão geral"
-        descricao="Entrada (assinaturas ativas, já sem taxas) e saída (pagamento dos mestres), em valores mensais. Planos trimestrais, semestrais e anuais são divididos por mês."
+        descricao="Entrada (assinaturas ativas, já sem taxas) e saída (pagamento dos mestres e salários da equipe), em valores mensais. Planos trimestrais, semestrais e anuais são divididos por mês."
       />
 
       <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
@@ -157,25 +160,25 @@ export default async function Page() {
         <Indicador rotulo="Custo previsto com mestres / mês" valor={`− ${formatarMoeda(custoPrevisto)}`}>
           {mesasComMestre.length} mesa{mesasComMestre.length === 1 ? "" : "s"} com mestre
         </Indicador>
+        <Indicador rotulo="Salários da equipe / mês" valor={`− ${formatarMoeda(custoEquipe)}`}>
+          <Link perfil={perfil} href="/equipe" className="hover:underline">
+            {equipe._count === 0
+              ? ehGerente
+                ? "Cadastrar salários da equipe"
+                : "Nenhum salário cadastrado"
+              : `${equipe._count} pessoa${equipe._count === 1 ? "" : "s"} na equipe`}
+          </Link>
+        </Indicador>
         <Indicador
           rotulo="Resultado previsto / mês"
           valor={formatarMoeda(resultado)}
           destaque={resultado >= 0 ? "verde" : "vermelho"}
         >
-          Receita líquida − custo com mestres
-        </Indicador>
-        <Indicador rotulo="Jogadores ativos" valor={String(jogadoresAtivos)}>
-          {ehGerente && jogadoresInadimplentes > 0 ? (
-            <Link perfil={perfil} href="/jogadores?status=INADIMPLENTE" className="text-amber-700 hover:underline">
-              {jogadoresInadimplentes} com assinatura inadimplente
-            </Link>
-          ) : (
-            `${linhas.length} assinatura${linhas.length === 1 ? "" : "s"} ativa${linhas.length === 1 ? "" : "s"}`
-          )}
+          Receita líquida − mestres − equipe
         </Indicador>
       </div>
 
-      <div className="mt-4 grid gap-4 sm:grid-cols-3">
+      <div className="mt-4 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
         <Indicador rotulo={`Lançado em ${rotuloMes(mes)}`} valor={formatarMoeda(valorSessoesMes)}>
           {qtdSessoesMes} sess{qtdSessoesMes === 1 ? "ão registrada" : "ões registradas"}
           {mensalidades.some((m) => m.lancada) && " + mensalidades"}
@@ -195,6 +198,15 @@ export default async function Page() {
               Ver mesas
             </Link>
           ) : null}
+        </Indicador>
+        <Indicador rotulo="Jogadores ativos" valor={String(jogadoresAtivos)}>
+          {ehGerente && jogadoresInadimplentes > 0 ? (
+            <Link perfil={perfil} href="/jogadores?status=INADIMPLENTE" className="text-amber-700 hover:underline">
+              {jogadoresInadimplentes} com assinatura inadimplente
+            </Link>
+          ) : (
+            `${linhas.length} assinatura${linhas.length === 1 ? "" : "s"} ativa${linhas.length === 1 ? "" : "s"}`
+          )}
         </Indicador>
       </div>
 

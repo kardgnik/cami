@@ -32,6 +32,8 @@ type Valores = {
   mesaIds: string[];
   /** "on" quando há valor promocional (como chega do formulário). */
   promocao?: string;
+  /** "on" para aceitar mesa cheia (como chega do formulário). */
+  excederCapacidade?: string;
   valorPromocionalCentavos?: string;
   promocaoAte?: string;
 };
@@ -72,6 +74,9 @@ export function AssinaturaForm({
     status: v.status,
   });
   const [marcadas, setMarcadas] = useState<Set<number>>(() => new Set((v.mesaIds ?? []).map(Number)));
+  // mesa cheia só aceita mais gente com a opção marcada (ex.: 7 numa mesa de 6)
+  const [excederCapacidade, setExcederCapacidade] = useState(v.excederCapacidade === "on");
+  const algumaCheia = mesas.some((m) => m.ocupacaoOutras >= m.capacidade);
 
   // Promoção. Caixa desmarcada não vem no formulário: depois de um erro vale o que foi enviado.
   const [promocao, setPromocao] = useState(
@@ -184,6 +189,24 @@ export function AssinaturaForm({
               Plano de grupo fechado: as mesas escolhidas ficam sem vagas para jogadores de outros planos.
             </p>
           )}
+          {algumaCheia && (
+            <label className="mb-3 flex items-start gap-3 rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-sm">
+              <input
+                type="checkbox"
+                name="excederCapacidade"
+                defaultChecked={excederCapacidade}
+                onChange={(e) => setExcederCapacidade(e.target.checked)}
+                className="mt-0.5 size-4 shrink-0 accent-amber-600"
+              />
+              <span>
+                <span className="block font-medium text-amber-900">Passar do limite de jogadores</span>
+                <span className="block text-xs text-amber-800">
+                  Libera as mesas cheias para este jogador (ex.: 7 numa mesa de 6). A mesa fica acima do limite e sem
+                  vagas; o limite cadastrado na mesa não muda.
+                </span>
+              </span>
+            </label>
+          )}
           {mesas.length === 0 ? (
             <p className="rounded-lg bg-slate-50 px-3 py-2 text-sm text-slate-500">
               Nenhuma mesa ativa.{" "}
@@ -199,7 +222,7 @@ export function AssinaturaForm({
                 const cheia = m.ocupacaoOutras >= m.capacidade && !m.vinculada;
                 // mesa de grupo fechado só aceita quem também tem plano de grupo fechado
                 const fechada = m.fechadaPorOutra && !plano?.grupoFechado && !m.vinculada;
-                const desabilitada = !marcada && (cheia || fechada || noLimite);
+                const desabilitada = !marcada && ((cheia && !excederCapacidade) || fechada || noLimite);
                 const ocupacao = m.ocupacaoOutras + (marcada && ocupa ? 1 : 0);
                 return (
                   <li key={m.id}>
@@ -236,7 +259,11 @@ export function AssinaturaForm({
                           <span className={ocupacao >= m.capacidade ? "font-medium text-amber-700" : ""}>
                             {ocupacao}/{m.capacidade} jogadores
                           </span>
-                          {cheia && " · cheia"}
+                          {ocupacao > m.capacidade ? (
+                            <span className="font-medium text-amber-700"> · acima do limite</span>
+                          ) : (
+                            cheia && " · cheia"
+                          )}
                           {m.fechadaPorOutra && " · grupo fechado"}
                         </span>
                       </span>

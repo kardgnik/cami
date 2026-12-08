@@ -82,6 +82,11 @@ export default async function Page(props: PageProps<"/mesas/[id]">) {
         <section className="cartao overflow-x-auto">
           <h2 className="px-4 pt-4 pb-3 text-sm font-semibold text-slate-900">
             Jogadores ({ocupados}/{mesa.capacidade}) {fechada && <Selo cor="cinza">Grupo fechado · sem vagas</Selo>}
+            {ocupados > mesa.capacidade && (
+              <Selo cor="amarelo">
+                {ocupados - mesa.capacidade} acima do limite
+              </Selo>
+            )}
           </h2>
           {vinculos.length === 0 ? (
             <Vazio>Nenhum jogador nesta mesa. Vincule pela assinatura do jogador.</Vazio>

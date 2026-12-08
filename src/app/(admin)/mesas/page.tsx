@@ -200,6 +200,10 @@ export default async function Page(props: PageProps<"/mesas">) {
                           <span className="font-medium text-emerald-700">
                             {m.vagas} vaga{m.vagas === 1 ? "" : "s"}
                           </span>
+                        ) : m.ocupacao > m.capacidade ? (
+                          <span className="font-medium text-amber-700">
+                            {m.ocupacao - m.capacidade} acima do limite
+                          </span>
                         ) : (
                           <span className="font-medium text-amber-700">Lotada</span>
                         )}

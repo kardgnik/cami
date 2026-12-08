@@ -196,6 +196,22 @@ model Financeiro {
   @@map("financeiros")
 }
 
+/// Pessoa da equipe com salário mensal fixo (ex.: gerente, financeiro, divulgação).
+/// Enquanto ativa, o salário entra como custo mensal na visão geral.
+/// Os mestres não entram aqui: recebem por sessão (ou por aluno).
+model MembroEquipe {
+  id              Int      @id @default(autoincrement())
+  nome            String
+  funcao          String?
+  salarioCentavos Int
+  observacoes     String?
+  ativo           Boolean  @default(true)
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+
+  @@map("equipe")
+}
+
 /// Quem conduz as mesas. Acessa o painel do mestre com nome de usuário e senha.
 model Mestre {
   id        Int      @id @default(autoincrement())

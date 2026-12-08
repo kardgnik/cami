@@ -3,6 +3,7 @@ import {
   assinaturaSchema,
   jogadorSchema,
   loginSchema,
+  membroEquipeSchema,
   mestreCriarSchema,
   mesaSchema,
   mestreEditarSchema,
@@ -228,5 +229,19 @@ describe("faltas na sessão", () => {
     expect(sem.ok && sem.dados.faltas).toEqual([]);
     const one = validar(sessaoSchema, fd({ tipo: "ONESHOT", nomeOneshot: "X", data: "2026-11-20", "faltas[]": ["3"] }));
     expect(one.ok && one.dados.faltas).toEqual([]);
+  });
+});
+
+describe("membroEquipeSchema", () => {
+  it("salário em reais vira centavos; função e observações vazias viram null", () => {
+    const r = validar(membroEquipeSchema, fd({ nome: " Felipe ", funcao: "", salarioCentavos: "1.500,50", observacoes: "" }));
+    expect(r.ok && r.dados).toEqual({ nome: "Felipe", funcao: null, salarioCentavos: 150050, observacoes: null });
+  });
+  it("exige salário maior que zero", () => {
+    for (const salarioCentavos of ["", "0", "abc"]) {
+      const r = validar(membroEquipeSchema, fd({ nome: "X", salarioCentavos }));
+      expect(r.ok).toBe(false);
+      if (!r.ok) expect(r.estado.erros?.salarioCentavos?.length).toBeGreaterThan(0);
+    }
   });
 });

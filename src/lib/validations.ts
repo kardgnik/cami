@@ -357,6 +357,14 @@ export const loginSchema = z.object({
 });
 
 /** Estado devolvido pelas server actions de formulário. */
+/** Pessoa da equipe com salário mensal. */
+export const membroEquipeSchema = z.object({
+  nome,
+  funcao: textoOpcional(80),
+  salarioCentavos: decimal("o salário", { min: 1 }),
+  observacoes: textoOpcional(500),
+});
+
 export type EstadoForm = {
   erros?: Record<string, string[] | undefined>;
   mensagem?: string;

@@ -11,6 +11,7 @@ const LINKS_GERENTE: ItemMenu[] = [
   { href: "/mesas", rotulo: "Mesas" },
   { href: "/mestres", rotulo: "Mestres" },
   { href: "/sessoes", rotulo: "Sessões e pagamentos" },
+  { href: "/equipe", rotulo: "Equipe" },
   { href: "/planos", rotulo: "Planos" },
   { href: "/tipos-mesa", rotulo: "Tipos de mesa" },
   { href: "/plataformas", rotulo: "Plataformas" },
@@ -22,6 +23,7 @@ const LINKS_FINANCEIRO: ItemMenu[] = [
   { href: "/", rotulo: "Visão geral" },
   { href: "/mestres", rotulo: "Mestres" },
   { href: "/sessoes", rotulo: "Sessões e pagamentos" },
+  { href: "/equipe", rotulo: "Equipe" },
   { href: "/minha-senha", rotulo: "Trocar senha" },
 ];
 

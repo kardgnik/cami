@@ -7,6 +7,7 @@ Sistema para administrar mesas de RPG por assinatura: jogadores, assinaturas, me
 - **Jogadores** são os assinantes. Um jogador pode ter **uma ou mais assinaturas**.
 - **Assinatura**: plano + plataforma de origem + método de pagamento. Cada assinatura cobre **até N mesas**, conforme o plano (campo "mesas incluídas").
 - **Mesas** são de um **tipo** (VIP, Especial ou outros que você criar). Cada mesa tem um **mestre**, um **dia da semana** (opcional), vários jogadores (capacidade padrão de 6) e uma previsão de sessões por mês (padrão 2). A lista de mesas mostra as **vagas** de cada uma e filtra por "só com vagas", tipo, mestre e dia.
+- **Passar do limite de jogadores**: quando uma mesa está cheia, a assinatura mostra a opção "Passar do limite de jogadores". Marcada, libera as mesas cheias para aquele jogador (ex.: 7 numa mesa de 6) sem mudar o limite cadastrado na mesa. A mesa aparece como "acima do limite" e fica sem vagas. O grupo fechado continua valendo.
 - **Mestres** recebem conforme o **tipo de mesa**, e o valor pode ser **personalizado em cada mesa**:
   - **Por sessão** (padrão, R$ 35,00): um valor a cada sessão registrada.
   - **Por aluno, por mês** (ex.: English RPG, R$ 200,00 por aluno): o mestre recebe uma **mensalidade** = alunos da mesa × valor por aluno. As sessões dessas mesas ficam registradas sem valor. A mensalidade do mês é lançada pelo gerente em "Sessões e pagamentos" e passa a valer como qualquer outro valor a receber. Aluno = jogador com assinatura não cancelada vinculada à mesa.
@@ -34,14 +35,15 @@ Sistema para administrar mesas de RPG por assinatura: jogadores, assinaturas, me
   - Em todos os casos a confirmação diz o que vai junto. Para só parar de usar algo sem perder histórico, prefira **desativar**.
 - **Modo escuro**: botão no menu (e na tela de login). Sem escolha salva, segue o tema do sistema operacional.
 - **Plataformas** e **métodos de pagamento** têm taxa percentual e/ou fixa, descontada de cada cobrança.
-- **Visão geral** mostra **entrada e saída**: receita líquida das assinaturas (já sem taxas), custo previsto e real com mestres, valor a pagar aos mestres e o resultado do mês.
+- **Equipe**: em "Equipe", o gerente cadastra quem recebe **salário mensal fixo** (nome, função e salário). Quem está ativo entra como custo na visão geral; desativar tira do custo sem apagar o cadastro. Os mestres não entram aqui, porque recebem por sessão.
+- **Visão geral** mostra **entrada e saída**: receita líquida das assinaturas (já sem taxas), custo previsto e real com mestres, salários da equipe, valor a pagar aos mestres e o resultado do mês (receita líquida − mestres − equipe).
 
 Há três acessos, pela mesma tela de login:
 
 | Perfil | Acesso |
 |---|---|
 | Gerente | Painel completo. Criado pelo `npm run db:seed` com `ADMIN_USUARIO` e `ADMIN_PASSWORD`. |
-| Financeiro | Para quem cuida dos pagamentos. Vê a visão geral (sem os avisos do gerente), a lista de mestres (com o total a receber no fim) e "Sessões e pagamentos"; marca e desfaz pagamentos, lança as mensalidades e troca a própria senha. Não cadastra, edita nem exclui nada, e não abre jogadores, mesas, planos etc. O gerente cria o acesso em "Acessos" e pode desativá-lo a qualquer momento. |
+| Financeiro | Para quem cuida dos pagamentos. Vê a visão geral (sem os avisos do gerente), a lista de mestres (com o total a receber no fim), a equipe com os salários (só leitura) e "Sessões e pagamentos"; marca e desfaz pagamentos, lança as mensalidades e troca a própria senha. Não cadastra, edita nem exclui nada, e não abre jogadores, mesas, planos etc. O gerente cria o acesso em "Acessos" e pode desativá-lo a qualquer momento. |
 | Mestre | `/mestre`: registra sessões, vê as próprias mesas e quanto tem a receber, troca a senha. O gerente cria o acesso (usuário e senha) em "Mestres". Não vê nenhum dado financeiro da empresa. |
 
 **Mês das telas**: até o dia 5, a visão geral, "Sessões e pagamentos", a lista de mestres e o painel do mestre abrem no **mês anterior** (é quando se fecham os pagamentos dele); a partir do dia 6, no mês atual. As setas de mês continuam levando a qualquer mês.
@@ -212,8 +214,8 @@ src/
     pix.ts             Pix copia e cola (BR Code) para o QR code de pagamento
   app/
     login/             tela de login
-    (admin)/           painel do gerente (visão geral, jogadores, mesas, mestres, sessões, planos, acessos...)
-                       e do financeiro (visão geral, mestres e sessões, sem cadastros)
+    (admin)/           painel do gerente (visão geral, jogadores, mesas, mestres, sessões, equipe, planos, acessos...)
+                       e do financeiro (visão geral, mestres, sessões e equipe, sem cadastros)
     mestre/            painel do mestre
 ```
 
