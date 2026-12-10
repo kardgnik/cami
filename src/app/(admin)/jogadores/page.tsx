@@ -80,9 +80,14 @@ export default async function Page(props: PageProps<"/jogadores">) {
         titulo="Jogadores"
         descricao="Quem joga nas mesas. Cada jogador pode ter uma ou mais assinaturas, e cada assinatura cobre as mesas do plano."
         acoes={
-          <Link href="/jogadores/novo" className="btn-primario">
-            + Novo jogador
-          </Link>
+          <div className="flex flex-wrap gap-2">
+            <Link href="/jogadores/importar-vencimentos" className="btn-secundario">
+              Importar vencimentos
+            </Link>
+            <Link href="/jogadores/novo" className="btn-primario">
+              + Novo jogador
+            </Link>
+          </div>
         }
       />
 

@@ -288,7 +288,11 @@ export default async function Page() {
               </Link>
             </span>
           ))}
-          {pixSemVencimento.length > 8 ? "..." : "."}
+          {pixSemVencimento.length > 8 ? "..." : "."}{" "}
+          <Link perfil={perfil} href="/jogadores/importar-vencimentos" className="link">
+            Importar de uma planilha
+          </Link>
+          .
         </div>
       )}
 
