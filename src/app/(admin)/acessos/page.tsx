@@ -18,7 +18,7 @@ export default async function Page() {
     <>
       <Cabecalho
         titulo="Acessos do financeiro"
-        descricao="Para quem cuida dos pagamentos: vê a visão geral, os mestres, a equipe e as sessões, e marca pagamentos. Não cadastra nem edita nada."
+        descricao="Para quem cuida dos pagamentos: vê a visão geral, as cobranças Pix, os mestres, a equipe e as sessões, e marca pagamentos. Não cadastra nem edita nada."
         acoes={
           <Link href="/acessos/novo" className="btn-primario">
             + Novo acesso

@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { lerDecimal } from "./format";
+import { normalizarChavePix } from "./pix";
 
 const maiuscula = (s: string) => `${s[0].toUpperCase()}${s.slice(1)}`;
 
@@ -370,6 +371,16 @@ export const membroEquipeSchema = z.object({
   salarioCentavos: decimal("o salário", { min: 1 }),
   chavePix: textoOpcional(140),
   observacoes: textoOpcional(500),
+});
+
+/** Pix que recebe as mensalidades e o texto da mensagem de cobrança. */
+export const configuracaoPixSchema = z.object({
+  pixChave: textoOpcional(140).refine((v) => v === null || normalizarChavePix(v) !== null, {
+    message: "Chave Pix não reconhecida: use CPF, CNPJ, celular com DDD, e-mail ou chave aleatória.",
+  }),
+  pixNome: textoOpcional(60),
+  pixCidade: textoOpcional(40),
+  mensagemCobranca: textoOpcional(2000),
 });
 
 export type EstadoForm = {

@@ -8,6 +8,7 @@ type ItemMenu = { href: string; rotulo: string };
 const LINKS_GERENTE: ItemMenu[] = [
   { href: "/", rotulo: "Visão geral" },
   { href: "/jogadores", rotulo: "Jogadores" },
+  { href: "/cobrancas", rotulo: "Cobranças Pix" },
   { href: "/mesas", rotulo: "Mesas" },
   { href: "/mestres", rotulo: "Mestres" },
   { href: "/sessoes", rotulo: "Sessões e pagamentos" },
@@ -21,6 +22,7 @@ const LINKS_GERENTE: ItemMenu[] = [
 
 const LINKS_FINANCEIRO: ItemMenu[] = [
   { href: "/", rotulo: "Visão geral" },
+  { href: "/cobrancas", rotulo: "Cobranças Pix" },
   { href: "/mestres", rotulo: "Mestres" },
   { href: "/sessoes", rotulo: "Sessões e pagamentos" },
   { href: "/equipe", rotulo: "Equipe" },

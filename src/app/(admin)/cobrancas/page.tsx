@@ -1,0 +1,312 @@
+import { BotaoConfirmar } from "@/components/botao-confirmar";
+import { LinkDoPerfil as Link } from "@/components/link-do-perfil";
+import { Cabecalho, Indicador, Selo, Vazio } from "@/components/ui";
+import { linkWhatsApp, montarMensagem, situacaoDaCobranca, type EstadoCobranca } from "@/lib/cobrancas";
+import { exigirPainel } from "@/lib/dal";
+import { hojeISO, mesAtual, nomeDoMes } from "@/lib/datas";
+import { prisma } from "@/lib/db";
+import { MESES_POR_PERIODO, valorVigente } from "@/lib/finance";
+import { formatarData, formatarMoeda } from "@/lib/format";
+import { normalizarChavePix, pixCopiaECola } from "@/lib/pix";
+import { descreverRecorrencia, ehPix } from "@/lib/vencimento";
+import { desfazerCobrancaPaga, marcarCobrancaPaga, registrarCobranca } from "./actions";
+import { BotaoCobrar } from "./botao-cobrar";
+
+export const metadata = { title: "Cobranças Pix · Gestão de Mesas" };
+
+const ESTADOS: Record<EstadoCobranca, { rotulo: string; cor: "vermelho" | "amarelo" | "verde" }> = {
+  atrasado: { rotulo: "Atrasado", cor: "vermelho" },
+  hoje: { rotulo: "Vence hoje", cor: "amarelo" },
+  "a-cobrar": { rotulo: "A cobrar", cor: "amarelo" },
+  "em-dia": { rotulo: "Em dia", cor: "verde" },
+};
+
+const FILTROS = {
+  "": "Todas",
+  atrasado: "Atrasadas",
+  cobrar: "Vencem nos próximos dias (e hoje)",
+  "em-dia": "Em dia",
+} as const;
+
+const iso = (d: Date) => d.toISOString().slice(0, 10);
+const dataBR = (s: string) => formatarData(new Date(`${s}T00:00:00Z`));
+function quando(dias: number) {
+  if (dias === 0) return "hoje";
+  const n = Math.abs(dias);
+  return `${dias < 0 ? "há" : "em"} ${n} dia${n === 1 ? "" : "s"}`;
+}
+const dataHora = (d: Date) =>
+  d.toLocaleString("pt-BR", { timeZone: "America/Sao_Paulo", day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" });
+
+function texto(v: string | string[] | undefined) {
+  return typeof v === "string" ? v.trim() : "";
+}
+
+export default async function Page(props: PageProps<"/cobrancas">) {
+  const { perfil, ehGerente } = await exigirPainel();
+  const sp = await props.searchParams;
+  const filtro = (texto(sp.situacao) in FILTROS ? texto(sp.situacao) : "") as keyof typeof FILTROS;
+  const busca = texto(sp.q);
+  const hoje = hojeISO();
+
+  const [assinaturas, config] = await Promise.all([
+    prisma.assinatura.findMany({
+      where: { status: { not: "CANCELADO" } },
+      select: {
+        id: true,
+        status: true,
+        vencimento: true,
+        valorPromocionalCentavos: true,
+        promocaoAte: true,
+        jogador: { select: { id: true, nome: true, telefone: true, email: true } },
+        plano: { select: { nome: true, valorCentavos: true, periodicidade: true } },
+        metodoPagamento: { select: { nome: true } },
+        cobrancas: { select: { vencimento: true, cobradoEm: true, pagoEm: true, valorCentavos: true } },
+      },
+    }),
+    prisma.configuracao.findUnique({ where: { id: 1 } }),
+  ]);
+  const doPix = assinaturas.filter((a) => ehPix(a.metodoPagamento.nome));
+  const semVencimento = doPix.filter((a) => !a.vencimento).sort((a, b) => a.jogador.nome.localeCompare(b.jogador.nome, "pt-BR"));
+  const chave = normalizarChavePix(config?.pixChave ?? null);
+
+  const linhas = doPix
+    .filter((a) => a.vencimento)
+    .map((a) => {
+      const meses = MESES_POR_PERIODO[a.plano.periodicidade];
+      const base = iso(a.vencimento!);
+      const pagas = a.cobrancas.filter((c) => c.pagoEm).sort((x, y) => y.vencimento.getTime() - x.vencimento.getTime());
+      const sit = situacaoDaCobranca(base, meses, pagas.map((c) => iso(c.vencimento)), hoje);
+      const valor = valorVigente(a.plano.valorCentavos, a, sit.vencimento);
+      const cobrancaAtual = a.cobrancas.find((c) => iso(c.vencimento) === sit.vencimento);
+      const pix = chave
+        ? pixCopiaECola({
+            chave,
+            valorCentavos: valor,
+            nome: config?.pixNome || "Recebedor",
+            cidade: config?.pixCidade || undefined,
+            descricao: "Mensalidade",
+          })
+        : "";
+      const mensagem = montarMensagem(config?.mensagemCobranca, {
+        nome: a.jogador.nome,
+        plano: a.plano.nome,
+        valor: formatarMoeda(valor),
+        vencimento: dataBR(sit.vencimento),
+        pix,
+      });
+      return {
+        a,
+        sit,
+        valor,
+        recorrencia: descreverRecorrencia(base, meses),
+        cobradoEm: cobrancaAtual?.cobradoEm ?? null,
+        ultimaPaga: pagas[0] ?? null,
+        mensagem,
+        whatsapp: linkWhatsApp(a.jogador.telefone, mensagem),
+      };
+    })
+    .sort((x, y) => x.sit.vencimento.localeCompare(y.sit.vencimento) || x.a.jogador.nome.localeCompare(y.a.jogador.nome, "pt-BR"));
+
+  // indicadores sobre todas as linhas; a tabela aplica filtro e busca
+  const soma = (l: typeof linhas) => l.reduce((t, x) => t + x.valor, 0);
+  const atrasadas = linhas.filter((l) => l.sit.estado === "atrasado");
+  const aCobrar = linhas.filter((l) => l.sit.estado === "hoje" || l.sit.estado === "a-cobrar");
+  const emDia = linhas.filter((l) => l.sit.estado === "em-dia");
+  const mes = mesAtual();
+  const recebidas = doPix.flatMap((a) => a.cobrancas).filter((c) => c.pagoEm && hojeISO(c.pagoEm).slice(0, 7) === mes);
+  const recebido = recebidas.reduce((t, c) => t + c.valorCentavos, 0);
+
+  const termo = busca.toLowerCase();
+  const digitos = busca.replace(/\D/g, "");
+  const visiveis = linhas.filter(
+    (l) =>
+      (filtro === "" ||
+        (filtro === "atrasado" && l.sit.estado === "atrasado") ||
+        (filtro === "cobrar" && (l.sit.estado === "hoje" || l.sit.estado === "a-cobrar")) ||
+        (filtro === "em-dia" && l.sit.estado === "em-dia")) &&
+      (!termo ||
+        l.a.jogador.nome.toLowerCase().includes(termo) ||
+        (digitos.length >= 4 && l.a.jogador.telefone.replace(/\D/g, "").includes(digitos))),
+  );
+
+  return (
+    <>
+      <Cabecalho
+        titulo="Cobranças Pix"
+        descricao="Assinaturas pagas por Pix, pela data de vencimento. Cobrar abre a mensagem com o Pix copia e cola para mandar pelo WhatsApp; Pago marca o vencimento como recebido."
+        acoes={
+          ehGerente && (
+            <Link perfil={perfil} href="/cobrancas/configuracao" className="btn-secundario">
+              Pix e mensagem
+            </Link>
+          )
+        }
+      />
+
+      {!chave && (
+        <div className="mb-4 rounded-lg border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-900">
+          A chave Pix que recebe as mensalidades ainda não foi configurada, então a mensagem de cobrança vai sem o Pix copia e
+          cola.{" "}
+          {ehGerente ? (
+            <Link perfil={perfil} href="/cobrancas/configuracao" className="link">
+              Configurar agora
+            </Link>
+          ) : (
+            "Peça ao gerente para configurar."
+          )}
+        </div>
+      )}
+
+      <div className="mb-6 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+        <Indicador
+          rotulo="Atrasadas"
+          valor={formatarMoeda(soma(atrasadas))}
+          destaque={atrasadas.length ? "vermelho" : undefined}
+        >
+          {atrasadas.length} assinatura{atrasadas.length === 1 ? "" : "s"}
+        </Indicador>
+        <Indicador
+          rotulo="Vencem hoje e nos próximos dias"
+          valor={formatarMoeda(soma(aCobrar))}
+          destaque={aCobrar.length ? "ambar" : undefined}
+        >
+          {aCobrar.length} assinatura{aCobrar.length === 1 ? "" : "s"}
+        </Indicador>
+        <Indicador rotulo={`Recebido em ${nomeDoMes(mes)}`} valor={formatarMoeda(recebido)} destaque={recebido ? "verde" : undefined}>
+          {recebidas.length} pagamento{recebidas.length === 1 ? "" : "s"} marcado{recebidas.length === 1 ? "" : "s"}
+        </Indicador>
+        <Indicador rotulo="Em dia" valor={String(emDia.length)}>
+          de {linhas.length} assinatura{linhas.length === 1 ? "" : "s"} por Pix
+        </Indicador>
+      </div>
+
+      <form method="get" className="cartao mb-4 grid gap-3 p-4 sm:grid-cols-[1fr_18rem_auto]">
+        <input name="q" defaultValue={busca} placeholder="Buscar por nome ou telefone" className="input" aria-label="Buscar" />
+        <select name="situacao" defaultValue={filtro} className="input" aria-label="Situação">
+          {Object.entries(FILTROS).map(([v, r]) => (
+            <option key={v} value={v}>
+              {r}
+            </option>
+          ))}
+        </select>
+        <button type="submit" className="btn-secundario">
+          Filtrar
+        </button>
+      </form>
+
+      <div className="cartao overflow-x-auto">
+        {linhas.length === 0 ? (
+          <Vazio>Nenhuma assinatura por Pix com data de vencimento ainda.</Vazio>
+        ) : visiveis.length === 0 ? (
+          <Vazio>Nada com esse filtro.</Vazio>
+        ) : (
+          <table className="tabela">
+            <thead>
+              <tr>
+                <th>Jogador</th>
+                <th className="hidden lg:table-cell">Plano</th>
+                <th>Vencimento</th>
+                <th>Situação</th>
+                <th className="text-right">Ações</th>
+              </tr>
+            </thead>
+            <tbody>
+              {visiveis.map((l) => {
+                const est = ESTADOS[l.sit.estado];
+                const urgente = l.sit.estado !== "em-dia";
+                return (
+                  <tr key={l.a.id} className="align-top">
+                    <td className="min-w-44">
+                      <Link perfil={perfil} href={`/jogadores/${l.a.jogador.id}`} className="link font-medium">
+                        {l.a.jogador.nome}
+                      </Link>
+                      {l.a.status === "INADIMPLENTE" && (
+                        <span className="ml-2">
+                          <Selo cor="amarelo">Inadimplente</Selo>
+                        </span>
+                      )}
+                      <span className="block text-xs text-slate-500">
+                        {l.a.jogador.telefone}
+                        {l.a.jogador.email && ` · ${l.a.jogador.email}`}
+                      </span>
+                    </td>
+                    <td className="hidden lg:table-cell">
+                      {l.a.plano.nome}
+                      <span className="block text-xs text-slate-500">{formatarMoeda(l.valor)}</span>
+                    </td>
+                    <td className="min-w-36">
+                      <span className="font-medium">{dataBR(l.sit.vencimento)}</span>
+                      <span className="block text-xs text-slate-500">
+                        {quando(l.sit.dias)} · {l.recorrencia.charAt(0).toLowerCase() + l.recorrencia.slice(1)}
+                      </span>
+                    </td>
+                    <td className="min-w-36">
+                      <Selo cor={est.cor}>{est.rotulo}</Selo>
+                      {l.cobradoEm && <span className="block text-xs text-slate-500">Cobrado em {dataHora(l.cobradoEm)}</span>}
+                      {l.sit.pagoAte && <span className="block text-xs text-emerald-700">Pago até {dataBR(l.sit.pagoAte)}</span>}
+                    </td>
+                    <td>
+                      <div className="flex flex-wrap justify-end gap-2">
+                        <BotaoCobrar
+                          nome={l.a.jogador.nome}
+                          mensagem={l.mensagem}
+                          whatsapp={l.whatsapp}
+                          cobradoEm={l.cobradoEm ? dataHora(l.cobradoEm) : null}
+                          registrar={registrarCobranca.bind(null, l.a.id, l.sit.vencimento)}
+                          destaque={urgente}
+                        />
+                        <form action={marcarCobrancaPaga.bind(null, l.a.id, l.sit.vencimento)}>
+                          <BotaoConfirmar
+                            className="btn-secundario whitespace-nowrap"
+                            confirmacao={`Marcar como pago o vencimento de ${dataBR(l.sit.vencimento)} de ${l.a.jogador.nome} (${formatarMoeda(l.valor)})?`}
+                          >
+                            Pago
+                          </BotaoConfirmar>
+                        </form>
+                        {l.ultimaPaga && (
+                          <form action={desfazerCobrancaPaga.bind(null, l.a.id, iso(l.ultimaPaga.vencimento))}>
+                            <BotaoConfirmar
+                              className="btn-secundario whitespace-nowrap"
+                              confirmacao={`Desfazer o pagamento do vencimento de ${dataBR(iso(l.ultimaPaga.vencimento))} de ${l.a.jogador.nome}?`}
+                            >
+                              Desfazer
+                            </BotaoConfirmar>
+                          </form>
+                        )}
+                      </div>
+                    </td>
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
+        )}
+      </div>
+
+      {semVencimento.length > 0 && (
+        <section className="cartao mt-6 p-4">
+          <h2 className="text-sm font-semibold text-slate-900">Por Pix, sem data de vencimento ({semVencimento.length})</h2>
+          <p className="mt-1 text-xs text-slate-500">
+            Não aparecem na lista de cobranças até ter a data.{" "}
+            {ehGerente && (
+              <Link perfil={perfil} href="/jogadores/importar-vencimentos" className="link">
+                Importar de uma planilha
+              </Link>
+            )}
+          </p>
+          <ul className="mt-2 flex flex-wrap gap-x-4 gap-y-1 text-sm">
+            {semVencimento.map((a) => (
+              <li key={a.id}>
+                <Link perfil={perfil} href={`/jogadores/${a.jogador.id}/assinaturas/${a.id}`} className="link">
+                  {a.jogador.nome}
+                </Link>{" "}
+                <span className="text-xs text-slate-500">· {a.plano.nome}</span>
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
+    </>
+  );
+}

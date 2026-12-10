@@ -95,7 +95,7 @@ export function inicioDoPerfil(perfil: Perfil) {
 }
 
 /** Páginas que o financeiro (acesso de pagamentos, sem poder de cadastro) pode abrir. */
-const PAGINAS_DO_FINANCEIRO = ["/", "/sessoes", "/mestres", "/equipe", "/minha-senha"];
+const PAGINAS_DO_FINANCEIRO = ["/", "/cobrancas", "/sessoes", "/mestres", "/equipe", "/minha-senha"];
 
 /**
  * O perfil pode abrir esse caminho? Usado no proxy (checagem otimista) e para validar

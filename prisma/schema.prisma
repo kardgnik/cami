@@ -146,6 +146,7 @@ model Assinatura {
   plataforma      Plataforma      @relation(fields: [plataformaId], references: [id], onDelete: Restrict)
   metodoPagamento MetodoPagamento @relation(fields: [metodoPagamentoId], references: [id], onDelete: Restrict)
   mesas           AssinaturaMesa[]
+  cobrancas       Cobranca[]
 
   @@index([jogadorId])
   @@index([status])
@@ -333,6 +334,12 @@ model Configuracao {
   id                   Int      @id @default(1)
   /// Valor pago ao mestre por uma oneshot paga.
   valorOneshotCentavos Int      @default(3500)
+  /// Pix que recebe as mensalidades (tela Cobranças Pix): chave, nome e cidade do recebedor.
+  pixChave             String?
+  pixNome              String?
+  pixCidade            String?
+  /// Texto da mensagem de cobrança; vazio usa o texto padrão (lib/cobrancas.ts).
+  mensagemCobranca     String?
   updatedAt            DateTime @updatedAt
 
   @@map("configuracoes")
@@ -354,4 +361,25 @@ model Falta {
   @@unique([mesaId, data, jogadorId])
   @@index([jogadorId, data])
   @@map("faltas")
+}
+
+/// Um vencimento de assinatura por Pix (tela Cobranças Pix): quando foi cobrado (mensagem
+/// enviada) e quando foi pago. Só existe depois de cobrar ou marcar como pago; o valor fica
+/// gravado. Sai junto com a assinatura.
+model Cobranca {
+  id            Int       @id @default(autoincrement())
+  assinaturaId  Int
+  /// A data de vencimento cobrada (uma da série da assinatura).
+  vencimento    DateTime  @db.Date
+  valorCentavos Int
+  cobradoEm     DateTime?
+  pagoEm        DateTime?
+  createdAt     DateTime  @default(now())
+  updatedAt     DateTime  @updatedAt
+
+  assinatura Assinatura @relation(fields: [assinaturaId], references: [id], onDelete: Cascade)
+
+  @@unique([assinaturaId, vencimento])
+  @@index([pagoEm])
+  @@map("cobrancas")
 }
