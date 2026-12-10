@@ -1,6 +1,8 @@
 import { describe, expect, it } from "vitest";
 import {
+  agruparPorJogadorEVencimento,
   dataDaSerie,
+  descreverPlanos,
   dataDaSerieMaisProxima,
   indiceAPartirDe,
   linkWhatsApp,
@@ -67,5 +69,22 @@ describe("mensagem e WhatsApp", () => {
     expect(linkWhatsApp("+55 (11) 96085-8917", "x")).toBe("https://wa.me/5511960858917?text=x");
     expect(linkWhatsApp("+1 (224) 253-1244", "x")).toBe("https://wa.me/12242531244?text=x");
     expect(linkWhatsApp("1234", "x")).toBeNull();
+  });
+});
+
+describe("várias assinaturas no mesmo vencimento", () => {
+  it("agrupa por jogador e data", () => {
+    const g = agruparPorJogadorEVencimento([
+      { id: 1, jogadorId: 7, vencimento: "2026-12-10" },
+      { id: 2, jogadorId: 7, vencimento: "2026-12-10" },
+      { id: 3, jogadorId: 7, vencimento: "2026-12-20" },
+      { id: 4, jogadorId: 8, vencimento: "2026-12-10" },
+    ]);
+    expect(g.map((x) => x.map((i) => i.id))).toEqual([[1, 2], [3], [4]]);
+  });
+  it("descreve os planos", () => {
+    expect(descreverPlanos(["Mensal"])).toBe("Mensal");
+    expect(descreverPlanos(["Mensal", "Especial"])).toBe("Mensal + Especial");
+    expect(descreverPlanos(["4 sessões por mês", "4 sessões por mês"])).toBe("4 sessões por mês (2 assinaturas)");
   });
 });

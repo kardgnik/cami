@@ -1,7 +1,14 @@
 import { BotaoConfirmar } from "@/components/botao-confirmar";
 import { LinkDoPerfil as Link } from "@/components/link-do-perfil";
 import { Cabecalho, Indicador, Selo, Vazio } from "@/components/ui";
-import { linkWhatsApp, montarMensagem, situacaoDaCobranca, type EstadoCobranca } from "@/lib/cobrancas";
+import {
+  agruparPorJogadorEVencimento,
+  descreverPlanos,
+  linkWhatsApp,
+  montarMensagem,
+  situacaoDaCobranca,
+  type EstadoCobranca,
+} from "@/lib/cobrancas";
 import { exigirPainel } from "@/lib/dal";
 import { hojeISO, mesAtual, nomeDoMes } from "@/lib/datas";
 import { prisma } from "@/lib/db";
@@ -70,15 +77,33 @@ export default async function Page(props: PageProps<"/cobrancas">) {
   const semVencimento = doPix.filter((a) => !a.vencimento).sort((a, b) => a.jogador.nome.localeCompare(b.jogador.nome, "pt-BR"));
   const chave = normalizarChavePix(config?.pixChave ?? null);
 
-  const linhas = doPix
+  // situação de cada assinatura
+  const porAssinatura = doPix
     .filter((a) => a.vencimento)
     .map((a) => {
       const meses = MESES_POR_PERIODO[a.plano.periodicidade];
       const base = iso(a.vencimento!);
       const pagas = a.cobrancas.filter((c) => c.pagoEm).sort((x, y) => y.vencimento.getTime() - x.vencimento.getTime());
       const sit = situacaoDaCobranca(base, meses, pagas.map((c) => iso(c.vencimento)), hoje);
-      const valor = valorVigente(a.plano.valorCentavos, a, sit.vencimento);
-      const cobrancaAtual = a.cobrancas.find((c) => iso(c.vencimento) === sit.vencimento);
+      return {
+        a,
+        jogadorId: a.jogador.id,
+        vencimento: sit.vencimento,
+        sit,
+        valor: valorVigente(a.plano.valorCentavos, a, sit.vencimento),
+        recorrencia: descreverRecorrencia(base, meses),
+        cobradoEm: a.cobrancas.find((c) => iso(c.vencimento) === sit.vencimento)?.cobradoEm ?? null,
+        ultimaPaga: pagas[0] ? iso(pagas[0].vencimento) : null,
+      };
+    });
+
+  // uma linha por jogador e vencimento: duas assinaturas vencendo no mesmo dia viram uma
+  // cobrança só, com o valor somado e um Pix só
+  const linhas = agruparPorJogadorEVencimento(porAssinatura)
+    .map((itens) => {
+      const { a, sit } = itens[0];
+      const valor = itens.reduce((t, i) => t + i.valor, 0);
+      const planos = descreverPlanos(itens.map((i) => i.a.plano.nome));
       const pix = chave
         ? pixCopiaECola({
             chave,
@@ -90,26 +115,37 @@ export default async function Page(props: PageProps<"/cobrancas">) {
         : "";
       const mensagem = montarMensagem(config?.mensagemCobranca, {
         nome: a.jogador.nome,
-        plano: a.plano.nome,
+        plano: planos,
         valor: formatarMoeda(valor),
         vencimento: dataBR(sit.vencimento),
         pix,
       });
+      // "pago até" e desfazer: o último vencimento pago entre as assinaturas da linha
+      const ultimaPaga = itens.map((i) => i.ultimaPaga).filter((d): d is string => !!d).sort().at(-1) ?? null;
+      const cobrados = itens.map((i) => i.cobradoEm).filter((d): d is Date => !!d);
       return {
-        a,
-        sit,
+        chave: `${a.jogador.id}|${sit.vencimento}`,
+        jogador: a.jogador,
+        inadimplente: itens.some((i) => i.a.status === "INADIMPLENTE"),
+        itens,
+        ids: itens.map((i) => i.a.id),
+        sit: { ...sit, pagoAte: ultimaPaga },
         valor,
-        recorrencia: descreverRecorrencia(base, meses),
-        cobradoEm: cobrancaAtual?.cobradoEm ?? null,
-        ultimaPaga: pagas[0] ?? null,
+        planos,
+        recorrencia: [...new Set(itens.map((i) => i.recorrencia))].join(" / "),
+        cobradoEm: cobrados.length ? new Date(Math.max(...cobrados.map((d) => d.getTime()))) : null,
+        desfazer: ultimaPaga
+          ? { ids: itens.filter((i) => i.ultimaPaga === ultimaPaga).map((i) => i.a.id), vencimento: ultimaPaga }
+          : null,
         mensagem,
         whatsapp: linkWhatsApp(a.jogador.telefone, mensagem),
       };
     })
-    .sort((x, y) => x.sit.vencimento.localeCompare(y.sit.vencimento) || x.a.jogador.nome.localeCompare(y.a.jogador.nome, "pt-BR"));
+    .sort((x, y) => x.sit.vencimento.localeCompare(y.sit.vencimento) || x.jogador.nome.localeCompare(y.jogador.nome, "pt-BR"));
 
   // indicadores sobre todas as linhas; a tabela aplica filtro e busca
   const soma = (l: typeof linhas) => l.reduce((t, x) => t + x.valor, 0);
+  const assinaturasEm = (l: typeof linhas) => l.reduce((t, x) => t + x.itens.length, 0);
   const atrasadas = linhas.filter((l) => l.sit.estado === "atrasado");
   const aCobrar = linhas.filter((l) => l.sit.estado === "hoje" || l.sit.estado === "a-cobrar");
   const emDia = linhas.filter((l) => l.sit.estado === "em-dia");
@@ -126,8 +162,8 @@ export default async function Page(props: PageProps<"/cobrancas">) {
         (filtro === "cobrar" && (l.sit.estado === "hoje" || l.sit.estado === "a-cobrar")) ||
         (filtro === "em-dia" && l.sit.estado === "em-dia")) &&
       (!termo ||
-        l.a.jogador.nome.toLowerCase().includes(termo) ||
-        (digitos.length >= 4 && l.a.jogador.telefone.replace(/\D/g, "").includes(digitos))),
+        l.jogador.nome.toLowerCase().includes(termo) ||
+        (digitos.length >= 4 && l.jogador.telefone.replace(/\D/g, "").includes(digitos))),
   );
 
   return (
@@ -164,20 +200,20 @@ export default async function Page(props: PageProps<"/cobrancas">) {
           valor={formatarMoeda(soma(atrasadas))}
           destaque={atrasadas.length ? "vermelho" : undefined}
         >
-          {atrasadas.length} assinatura{atrasadas.length === 1 ? "" : "s"}
+          {assinaturasEm(atrasadas)} assinatura{assinaturasEm(atrasadas) === 1 ? "" : "s"}
         </Indicador>
         <Indicador
           rotulo="Vencem hoje e nos próximos dias"
           valor={formatarMoeda(soma(aCobrar))}
           destaque={aCobrar.length ? "ambar" : undefined}
         >
-          {aCobrar.length} assinatura{aCobrar.length === 1 ? "" : "s"}
+          {assinaturasEm(aCobrar)} assinatura{assinaturasEm(aCobrar) === 1 ? "" : "s"}
         </Indicador>
         <Indicador rotulo={`Recebido em ${nomeDoMes(mes)}`} valor={formatarMoeda(recebido)} destaque={recebido ? "verde" : undefined}>
           {recebidas.length} pagamento{recebidas.length === 1 ? "" : "s"} marcado{recebidas.length === 1 ? "" : "s"}
         </Indicador>
-        <Indicador rotulo="Em dia" valor={String(emDia.length)}>
-          de {linhas.length} assinatura{linhas.length === 1 ? "" : "s"} por Pix
+        <Indicador rotulo="Em dia" valor={String(assinaturasEm(emDia))}>
+          de {porAssinatura.length} assinatura{porAssinatura.length === 1 ? "" : "s"} por Pix
         </Indicador>
       </div>
 
@@ -215,31 +251,50 @@ export default async function Page(props: PageProps<"/cobrancas">) {
               {visiveis.map((l) => {
                 const est = ESTADOS[l.sit.estado];
                 const urgente = l.sit.estado !== "em-dia";
+                const varias = l.itens.length > 1;
                 return (
-                  <tr key={l.a.id} className="align-top">
+                  <tr key={l.chave} className="align-top">
                     <td className="min-w-44">
-                      <Link perfil={perfil} href={`/jogadores/${l.a.jogador.id}`} className="link font-medium">
-                        {l.a.jogador.nome}
+                      <Link perfil={perfil} href={`/jogadores/${l.jogador.id}`} className="link font-medium">
+                        {l.jogador.nome}
                       </Link>
-                      {l.a.status === "INADIMPLENTE" && (
+                      {l.inadimplente && (
                         <span className="ml-2">
                           <Selo cor="amarelo">Inadimplente</Selo>
                         </span>
                       )}
                       <span className="block text-xs text-slate-500">
-                        {l.a.jogador.telefone}
-                        {l.a.jogador.email && ` · ${l.a.jogador.email}`}
+                        {l.jogador.telefone}
+                        {l.jogador.email && ` · ${l.jogador.email}`}
                       </span>
                     </td>
                     <td className="hidden lg:table-cell">
-                      {l.a.plano.nome}
-                      <span className="block text-xs text-slate-500">{formatarMoeda(l.valor)}</span>
+                      {varias ? (
+                        <>
+                          {l.itens.map((i) => (
+                            <span key={i.a.id} className="block text-sm">
+                              {i.a.plano.nome} <span className="text-xs text-slate-500">· {formatarMoeda(i.valor)}</span>
+                            </span>
+                          ))}
+                          <span className="block text-xs font-semibold">Total {formatarMoeda(l.valor)}</span>
+                        </>
+                      ) : (
+                        <>
+                          {l.planos}
+                          <span className="block text-xs text-slate-500">{formatarMoeda(l.valor)}</span>
+                        </>
+                      )}
                     </td>
                     <td className="min-w-36">
                       <span className="font-medium">{dataBR(l.sit.vencimento)}</span>
                       <span className="block text-xs text-slate-500">
                         {quando(l.sit.dias)} · {l.recorrencia.charAt(0).toLowerCase() + l.recorrencia.slice(1)}
                       </span>
+                      {varias && (
+                        <span className="block text-xs text-indigo-700 lg:hidden">
+                          {l.itens.length} assinaturas · {formatarMoeda(l.valor)}
+                        </span>
+                      )}
                     </td>
                     <td className="min-w-36">
                       <Selo cor={est.cor}>{est.rotulo}</Selo>
@@ -249,26 +304,29 @@ export default async function Page(props: PageProps<"/cobrancas">) {
                     <td>
                       <div className="flex flex-wrap justify-end gap-2">
                         <BotaoCobrar
-                          nome={l.a.jogador.nome}
+                          nome={l.jogador.nome}
                           mensagem={l.mensagem}
                           whatsapp={l.whatsapp}
                           cobradoEm={l.cobradoEm ? dataHora(l.cobradoEm) : null}
-                          registrar={registrarCobranca.bind(null, l.a.id, l.sit.vencimento)}
+                          registrar={registrarCobranca.bind(null, l.ids, l.sit.vencimento)}
                           destaque={urgente}
                         />
-                        <form action={marcarCobrancaPaga.bind(null, l.a.id, l.sit.vencimento)}>
+                        <form action={marcarCobrancaPaga.bind(null, l.ids, l.sit.vencimento)}>
                           <BotaoConfirmar
                             className="btn-secundario whitespace-nowrap"
-                            confirmacao={`Marcar como pago o vencimento de ${dataBR(l.sit.vencimento)} de ${l.a.jogador.nome} (${formatarMoeda(l.valor)})?`}
+                            confirmacao={
+                              `Marcar como pago o vencimento de ${dataBR(l.sit.vencimento)} de ${l.jogador.nome} ` +
+                              `(${formatarMoeda(l.valor)}${varias ? `, ${l.itens.length} assinaturas` : ""})?`
+                            }
                           >
                             Pago
                           </BotaoConfirmar>
                         </form>
-                        {l.ultimaPaga && (
-                          <form action={desfazerCobrancaPaga.bind(null, l.a.id, iso(l.ultimaPaga.vencimento))}>
+                        {l.desfazer && (
+                          <form action={desfazerCobrancaPaga.bind(null, l.desfazer.ids, l.desfazer.vencimento)}>
                             <BotaoConfirmar
                               className="btn-secundario whitespace-nowrap"
-                              confirmacao={`Desfazer o pagamento do vencimento de ${dataBR(iso(l.ultimaPaga.vencimento))} de ${l.a.jogador.nome}?`}
+                              confirmacao={`Desfazer o pagamento do vencimento de ${dataBR(l.desfazer.vencimento)} de ${l.jogador.nome}?`}
                             >
                               Desfazer
                             </BotaoConfirmar>

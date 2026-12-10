@@ -35,39 +35,50 @@ async function cobrancaValida(assinaturaId: number, vencimento: string) {
   };
 }
 
+/** Ids das assinaturas de uma linha (o mesmo jogador pode ter várias vencendo no mesmo dia). */
+function lerIds(ids: number[]): number[] {
+  return Array.isArray(ids) ? [...new Set(ids.filter((id) => Number.isSafeInteger(id) && id > 0))].slice(0, 20) : [];
+}
+
 /** Anota que a mensagem de cobrança foi aberta no WhatsApp ou copiada. */
-export async function registrarCobranca(assinaturaId: number, vencimento: string) {
+export async function registrarCobranca(ids: number[], vencimento: string) {
   await exigirPainel();
-  const c = await cobrancaValida(assinaturaId, vencimento);
-  if (!c) return;
-  await prisma.cobranca.upsert({
-    where: c.chave,
-    update: { cobradoEm: new Date() },
-    create: { ...c.chave.assinaturaId_vencimento, valorCentavos: c.valorCentavos, cobradoEm: new Date() },
-  });
+  for (const assinaturaId of lerIds(ids)) {
+    const c = await cobrancaValida(assinaturaId, vencimento);
+    if (!c) continue;
+    await prisma.cobranca.upsert({
+      where: c.chave,
+      update: { cobradoEm: new Date() },
+      create: { ...c.chave.assinaturaId_vencimento, valorCentavos: c.valorCentavos, cobradoEm: new Date() },
+    });
+  }
   revalidatePath("/cobrancas");
 }
 
-export async function marcarCobrancaPaga(assinaturaId: number, vencimento: string) {
+/** Marca o vencimento como pago em todas as assinaturas da linha (um Pix só, com o valor somado). */
+export async function marcarCobrancaPaga(ids: number[], vencimento: string) {
   await exigirPainel();
-  const c = await cobrancaValida(assinaturaId, vencimento);
-  if (!c) return;
-  // um segundo clique não muda a data do pagamento
-  const atual = await prisma.cobranca.findUnique({ where: c.chave, select: { pagoEm: true } });
-  if (atual?.pagoEm) return;
-  await prisma.cobranca.upsert({
-    where: c.chave,
-    update: { pagoEm: new Date(), valorCentavos: c.valorCentavos },
-    create: { ...c.chave.assinaturaId_vencimento, valorCentavos: c.valorCentavos, pagoEm: new Date() },
-  });
+  for (const assinaturaId of lerIds(ids)) {
+    const c = await cobrancaValida(assinaturaId, vencimento);
+    if (!c) continue;
+    // um segundo clique não muda a data do pagamento
+    const atual = await prisma.cobranca.findUnique({ where: c.chave, select: { pagoEm: true } });
+    if (atual?.pagoEm) continue;
+    await prisma.cobranca.upsert({
+      where: c.chave,
+      update: { pagoEm: new Date(), valorCentavos: c.valorCentavos },
+      create: { ...c.chave.assinaturaId_vencimento, valorCentavos: c.valorCentavos, pagoEm: new Date() },
+    });
+  }
   revalidatePath("/", "layout");
 }
 
-export async function desfazerCobrancaPaga(assinaturaId: number, vencimento: string) {
+export async function desfazerCobrancaPaga(ids: number[], vencimento: string) {
   await exigirPainel();
-  if (!Number.isSafeInteger(assinaturaId) || !/^\d{4}-\d{2}-\d{2}$/.test(vencimento)) return;
+  const lista = lerIds(ids);
+  if (!lista.length || !/^\d{4}-\d{2}-\d{2}$/.test(vencimento)) return;
   await prisma.cobranca.updateMany({
-    where: { assinaturaId, vencimento: new Date(`${vencimento}T00:00:00Z`) },
+    where: { assinaturaId: { in: lista }, vencimento: new Date(`${vencimento}T00:00:00Z`) },
     data: { pagoEm: null },
   });
   revalidatePath("/", "layout");

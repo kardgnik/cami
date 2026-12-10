@@ -109,3 +109,23 @@ export function linkWhatsApp(telefone: string, mensagem: string): string | null 
   if (internacional ? d.length < 10 || d.length > 15 : d.length < 12 || d.length > 13) return null;
   return `https://wa.me/${d}?text=${encodeURIComponent(mensagem)}`;
 }
+
+/**
+ * Nome dos planos de uma cobrança que junta mais de uma assinatura do mesmo jogador
+ * (vencendo no mesmo dia): "Mensal", "Mensal + Especial", "Mensal (2 assinaturas)".
+ */
+export function descreverPlanos(nomes: string[]): string {
+  const contagem = new Map<string, number>();
+  for (const n of nomes) contagem.set(n, (contagem.get(n) ?? 0) + 1);
+  return [...contagem.entries()].map(([n, q]) => (q > 1 ? `${n} (${q} assinaturas)` : n)).join(" + ");
+}
+
+/** Junta as assinaturas do mesmo jogador que vencem no mesmo dia: uma cobrança só, com o valor somado. */
+export function agruparPorJogadorEVencimento<T extends { jogadorId: number; vencimento: string }>(itens: T[]): T[][] {
+  const grupos = new Map<string, T[]>();
+  for (const i of itens) {
+    const chave = `${i.jogadorId}|${i.vencimento}`;
+    grupos.set(chave, [...(grupos.get(chave) ?? []), i]);
+  }
+  return [...grupos.values()];
+}
