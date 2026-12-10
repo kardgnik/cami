@@ -16,7 +16,7 @@ import { MESES_POR_PERIODO, valorVigente } from "@/lib/finance";
 import { formatarData, formatarMoeda } from "@/lib/format";
 import { normalizarChavePix, pixCopiaECola } from "@/lib/pix";
 import { descreverRecorrencia, ehPix } from "@/lib/vencimento";
-import { desfazerCobrancaPaga, marcarCobrancaPaga, registrarCobranca } from "./actions";
+import { desfazerCobrancaPaga, marcarCobrancaPaga, registrarCobranca, regularizarAssinaturas } from "./actions";
 import { BotaoCobrar } from "./botao-cobrar";
 
 export const metadata = { title: "Cobranças Pix · Gestão de Mesas" };
@@ -30,7 +30,8 @@ const ESTADOS: Record<EstadoCobranca, { rotulo: string; cor: "vermelho" | "amare
 
 const FILTROS = {
   "": "Todas",
-  atrasado: "Atrasadas",
+  inadimplente: "Inadimplentes",
+  atrasado: "Inadimplentes e atrasadas",
   cobrar: "Vencem nos próximos dias (e hoje)",
   "em-dia": "Em dia",
 } as const;
@@ -127,6 +128,7 @@ export default async function Page(props: PageProps<"/cobrancas">) {
         chave: `${a.jogador.id}|${sit.vencimento}`,
         jogador: a.jogador,
         inadimplente: itens.some((i) => i.a.status === "INADIMPLENTE"),
+        idsInadimplentes: itens.filter((i) => i.a.status === "INADIMPLENTE").map((i) => i.a.id),
         itens,
         ids: itens.map((i) => i.a.id),
         sit: { ...sit, pagoAte: ultimaPaga },
@@ -141,14 +143,23 @@ export default async function Page(props: PageProps<"/cobrancas">) {
         whatsapp: linkWhatsApp(a.jogador.telefone, mensagem),
       };
     })
-    .sort((x, y) => x.sit.vencimento.localeCompare(y.sit.vencimento) || x.jogador.nome.localeCompare(y.jogador.nome, "pt-BR"));
+    // inadimplentes no topo; depois pela data de vencimento (atrasadas primeiro)
+    .sort(
+      (x, y) =>
+        Number(y.inadimplente) - Number(x.inadimplente) ||
+        x.sit.vencimento.localeCompare(y.sit.vencimento) ||
+        x.jogador.nome.localeCompare(y.jogador.nome, "pt-BR"),
+    );
 
   // indicadores sobre todas as linhas; a tabela aplica filtro e busca
   const soma = (l: typeof linhas) => l.reduce((t, x) => t + x.valor, 0);
   const assinaturasEm = (l: typeof linhas) => l.reduce((t, x) => t + x.itens.length, 0);
-  const atrasadas = linhas.filter((l) => l.sit.estado === "atrasado");
-  const aCobrar = linhas.filter((l) => l.sit.estado === "hoje" || l.sit.estado === "a-cobrar");
-  const emDia = linhas.filter((l) => l.sit.estado === "em-dia");
+  // devendo: inadimplentes (status da assinatura) ou com o vencimento atual passado
+  const devendo = linhas.filter((l) => l.inadimplente || l.sit.estado === "atrasado");
+  const inadimplentes = linhas.filter((l) => l.inadimplente);
+  const atrasadas = linhas.filter((l) => !l.inadimplente && l.sit.estado === "atrasado");
+  const aCobrar = linhas.filter((l) => !l.inadimplente && (l.sit.estado === "hoje" || l.sit.estado === "a-cobrar"));
+  const emDia = linhas.filter((l) => !l.inadimplente && l.sit.estado === "em-dia");
   const mes = mesAtual();
   const recebidas = doPix.flatMap((a) => a.cobrancas).filter((c) => c.pagoEm && hojeISO(c.pagoEm).slice(0, 7) === mes);
   const recebido = recebidas.reduce((t, c) => t + c.valorCentavos, 0);
@@ -158,9 +169,10 @@ export default async function Page(props: PageProps<"/cobrancas">) {
   const visiveis = linhas.filter(
     (l) =>
       (filtro === "" ||
-        (filtro === "atrasado" && l.sit.estado === "atrasado") ||
-        (filtro === "cobrar" && (l.sit.estado === "hoje" || l.sit.estado === "a-cobrar")) ||
-        (filtro === "em-dia" && l.sit.estado === "em-dia")) &&
+        (filtro === "inadimplente" && l.inadimplente) ||
+        (filtro === "atrasado" && (l.inadimplente || l.sit.estado === "atrasado")) ||
+        (filtro === "cobrar" && !l.inadimplente && (l.sit.estado === "hoje" || l.sit.estado === "a-cobrar")) ||
+        (filtro === "em-dia" && !l.inadimplente && l.sit.estado === "em-dia")) &&
       (!termo ||
         l.jogador.nome.toLowerCase().includes(termo) ||
         (digitos.length >= 4 && l.jogador.telefone.replace(/\D/g, "").includes(digitos))),
@@ -196,11 +208,12 @@ export default async function Page(props: PageProps<"/cobrancas">) {
 
       <div className="mb-6 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
         <Indicador
-          rotulo="Atrasadas"
-          valor={formatarMoeda(soma(atrasadas))}
-          destaque={atrasadas.length ? "vermelho" : undefined}
+          rotulo="Inadimplentes e atrasadas"
+          valor={formatarMoeda(soma(devendo))}
+          destaque={devendo.length ? "vermelho" : undefined}
         >
-          {assinaturasEm(atrasadas)} assinatura{assinaturasEm(atrasadas) === 1 ? "" : "s"}
+          {assinaturasEm(inadimplentes)} inadimplente{assinaturasEm(inadimplentes) === 1 ? "" : "s"} ·{" "}
+          {assinaturasEm(atrasadas)} atrasada{assinaturasEm(atrasadas) === 1 ? "" : "s"}
         </Indicador>
         <Indicador
           rotulo="Vencem hoje e nos próximos dias"
@@ -250,19 +263,14 @@ export default async function Page(props: PageProps<"/cobrancas">) {
             <tbody>
               {visiveis.map((l) => {
                 const est = ESTADOS[l.sit.estado];
-                const urgente = l.sit.estado !== "em-dia";
+                const urgente = l.inadimplente || l.sit.estado !== "em-dia";
                 const varias = l.itens.length > 1;
                 return (
-                  <tr key={l.chave} className="align-top">
+                  <tr key={l.chave} className={`align-top ${l.inadimplente ? "bg-red-50" : ""}`}>
                     <td className="min-w-44">
                       <Link perfil={perfil} href={`/jogadores/${l.jogador.id}`} className="link font-medium">
                         {l.jogador.nome}
                       </Link>
-                      {l.inadimplente && (
-                        <span className="ml-2">
-                          <Selo cor="amarelo">Inadimplente</Selo>
-                        </span>
-                      )}
                       <span className="block text-xs text-slate-500">
                         {l.jogador.telefone}
                         {l.jogador.email && ` · ${l.jogador.email}`}
@@ -297,7 +305,15 @@ export default async function Page(props: PageProps<"/cobrancas">) {
                       )}
                     </td>
                     <td className="min-w-36">
-                      <Selo cor={est.cor}>{est.rotulo}</Selo>
+                      {l.inadimplente ? (
+                        <>
+                          <Selo cor="vermelho">Inadimplente</Selo>{" "}
+                          {/* o vencimento atual só aparece quando também pede atenção */}
+                          {l.sit.estado !== "em-dia" && <Selo cor={est.cor}>{est.rotulo}</Selo>}
+                        </>
+                      ) : (
+                        <Selo cor={est.cor}>{est.rotulo}</Selo>
+                      )}
                       {l.cobradoEm && <span className="block text-xs text-slate-500">Cobrado em {dataHora(l.cobradoEm)}</span>}
                       {l.sit.pagoAte && <span className="block text-xs text-emerald-700">Pago até {dataBR(l.sit.pagoAte)}</span>}
                     </td>
@@ -322,6 +338,16 @@ export default async function Page(props: PageProps<"/cobrancas">) {
                             Pago
                           </BotaoConfirmar>
                         </form>
+                        {l.idsInadimplentes.length > 0 && (
+                          <form action={regularizarAssinaturas.bind(null, l.idsInadimplentes)}>
+                            <BotaoConfirmar
+                              className="btn-secundario whitespace-nowrap"
+                              confirmacao={`${l.jogador.nome} acertou o que devia? A assinatura sai de inadimplente e volta a ficar ativa.`}
+                            >
+                              Regularizar
+                            </BotaoConfirmar>
+                          </form>
+                        )}
                         {l.desfazer && (
                           <form action={desfazerCobrancaPaga.bind(null, l.desfazer.ids, l.desfazer.vencimento)}>
                             <BotaoConfirmar

@@ -84,6 +84,22 @@ export async function desfazerCobrancaPaga(ids: number[], vencimento: string) {
   revalidatePath("/", "layout");
 }
 
+/** Tira de inadimplente (volta a ativa) as assinaturas por Pix da linha. */
+export async function regularizarAssinaturas(ids: number[]) {
+  await exigirPainel();
+  const lista = lerIds(ids);
+  if (!lista.length) return;
+  const alvo = (
+    await prisma.assinatura.findMany({
+      where: { id: { in: lista }, status: "INADIMPLENTE" },
+      select: { id: true, metodoPagamento: { select: { nome: true } } },
+    })
+  ).filter((a) => ehPix(a.metodoPagamento.nome));
+  if (!alvo.length) return;
+  await prisma.assinatura.updateMany({ where: { id: { in: alvo.map((a) => a.id) } }, data: { status: "ATIVO" } });
+  revalidatePath("/", "layout");
+}
+
 export async function salvarConfiguracaoPix(_: EstadoForm, formData: FormData): Promise<EstadoForm> {
   await exigirGerente();
   const r = validar(configuracaoPixSchema, formData);
