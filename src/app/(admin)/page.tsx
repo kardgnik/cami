@@ -9,6 +9,7 @@ import { type ResultadoLiquido, custoMensalPrevistoDaMesa, custoPrevistoComMestr
 import { descreverTaxa, formatarData, formatarMoeda, formatarPercentual } from "@/lib/format";
 import { mestresDaMesa, situacaoDasMesas } from "@/lib/mesas";
 import { mensalidadesDoMes } from "@/lib/sessoes";
+import { ehPix } from "@/lib/vencimento";
 
 export const metadata = { title: "Visão geral · Gestão de Mesas" };
 
@@ -36,7 +37,7 @@ export default async function Page() {
   const mes = mesDeReferencia();
   const { inicio, fim } = intervaloDoMes(mes);
 
-  const [assinaturasAtivas, jogadoresAtivos, jogadoresInadimplentes, mesasDoBanco, situacao, lancamentosMes, aPagar, mestres, mensalidades, equipe, salariosPagos] =
+  const [assinaturasAtivas, jogadoresAtivos, jogadoresInadimplentes, mesasDoBanco, situacao, lancamentosMes, aPagar, mestres, mensalidades, equipe, salariosPagos, semVencimento] =
     await Promise.all([
       prisma.assinatura.findMany({
         where: { status: "ATIVO" },
@@ -57,6 +58,12 @@ export default async function Page() {
       mensalidadesDoMes(mes),
       prisma.membroEquipe.findMany({ where: { ativo: true }, select: { id: true, salarioCentavos: true } }),
       prisma.pagamentoSalario.findMany({ where: { mes: inicio }, select: { membroId: true } }),
+      // ativas e inadimplentes: as duas são cobradas
+      prisma.assinatura.findMany({
+        where: { status: { not: "CANCELADO" }, vencimento: null },
+        select: { id: true, jogadorId: true, jogador: { select: { nome: true } }, metodoPagamento: { select: { nome: true } } },
+        orderBy: { jogador: { nome: "asc" } },
+      }),
     ]);
   // custo previsto: por sessão × sessões/mês ou, nas mesas pagas por aluno, alunos × valor por aluno
   const mesasAtivas = mesasDoBanco.map((m) => {
@@ -72,6 +79,8 @@ export default async function Page() {
   const linhas = assinaturasAtivas.map((a) => ({ ...a, fin: financeiroDaAssinatura(a) }));
   const entrada = somar(linhas.map((l) => l.fin.mensal));
   const prejuizo = linhas.filter((l) => l.fin.porCobranca.liquido <= 0);
+  // cobrança por Pix precisa da data de vencimento
+  const pixSemVencimento = semVencimento.filter((a) => ehPix(a.metodoPagamento.nome));
 
   // Promoções que acabam nos próximos 30 dias: quanto o líquido mensal sobe quando acabarem.
   const hoje = hojeISO();
@@ -262,6 +271,24 @@ export default async function Page() {
               </li>
             ))}
           </ul>
+        </div>
+      )}
+
+      {ehGerente && pixSemVencimento.length > 0 && (
+        <div className="mt-4 rounded-lg border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-900">
+          {pixSemVencimento.length === 1
+            ? "1 assinatura por Pix está sem data de vencimento"
+            : `${pixSemVencimento.length} assinaturas por Pix estão sem data de vencimento`}
+          :{" "}
+          {pixSemVencimento.slice(0, 8).map((l, i) => (
+            <span key={l.id}>
+              {i > 0 && ", "}
+              <Link perfil={perfil} href={`/jogadores/${l.jogadorId}/assinaturas/${l.id}`} className="link">
+                {l.jogador.nome}
+              </Link>
+            </span>
+          ))}
+          {pixSemVencimento.length > 8 ? "..." : "."}
         </div>
       )}
 

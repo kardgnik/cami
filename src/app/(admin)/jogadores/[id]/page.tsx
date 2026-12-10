@@ -4,12 +4,13 @@ import { BotaoConfirmar } from "@/components/botao-confirmar";
 import { Cabecalho, Selo, SeloStatus } from "@/components/ui";
 import { financeiroDaAssinatura } from "@/lib/assinaturas";
 import { hojeISO } from "@/lib/datas";
-import { promocaoVigente } from "@/lib/finance";
+import { MESES_POR_PERIODO, promocaoVigente } from "@/lib/finance";
 import { nomesDosMestres } from "@/lib/mesas";
 import { exigirGerente } from "@/lib/dal";
 import { prisma } from "@/lib/db";
 import { formatarData, formatarMoeda } from "@/lib/format";
 import { rotuloDia, rotuloPeriodicidade } from "@/lib/labels";
+import { situacaoDoVencimento } from "@/lib/vencimento";
 import { atualizarJogador, excluirAssinatura, excluirJogador } from "../actions";
 import { JogadorForm } from "../jogador-form";
 
@@ -138,6 +139,15 @@ export default async function Page(props: PageProps<"/jogadores/[id]">) {
                 const { porCobranca } = financeiroDaAssinatura(a);
                 const temPromocao = a.valorPromocionalCentavos !== null && a.promocaoAte !== null;
                 const emPromocao = temPromocao && promocaoVigente(a, hoje);
+                const venc = situacaoDoVencimento(
+                  {
+                    metodo: a.metodoPagamento.nome,
+                    vencimento: a.vencimento,
+                    mesesPorPeriodo: MESES_POR_PERIODO[a.plano.periodicidade],
+                    cancelada: a.status === "CANCELADO",
+                  },
+                  hoje,
+                );
                 return (
                   <li key={a.id} className={`cartao p-5 ${a.status === "CANCELADO" ? "opacity-70" : ""}`}>
                     <div className="flex flex-wrap items-start justify-between gap-3">
@@ -152,6 +162,30 @@ export default async function Page(props: PageProps<"/jogadores/[id]">) {
                         <p className="mt-0.5 text-sm text-slate-500">
                           {a.plataforma.nome} · {a.metodoPagamento.nome} · desde {formatarData(a.dataInicio)}
                         </p>
+                        {venc && (
+                          <p className="mt-1 text-sm">
+                            {venc.falta ? (
+                              <Link
+                                href={`/jogadores/${jogador.id}/assinaturas/${a.id}`}
+                                className="font-medium text-amber-700 hover:underline"
+                              >
+                                Pix sem data de vencimento · definir
+                              </Link>
+                            ) : (
+                              <>
+                                <span className="text-slate-600">
+                                  Vencimento: {venc.recorrencia.charAt(0).toLowerCase() + venc.recorrencia.slice(1)} ·
+                                  próximo {formatarData(new Date(`${venc.proximo}T00:00:00Z`))}
+                                </span>{" "}
+                                {venc.dias <= 3 && (
+                                  <Selo cor="amarelo">
+                                    {venc.dias === 0 ? "Vence hoje" : `Vence em ${venc.dias} dia${venc.dias === 1 ? "" : "s"}`}
+                                  </Selo>
+                                )}
+                              </>
+                            )}
+                          </p>
+                        )}
                         {temPromocao && (
                           <p className="mt-1 text-sm">
                             {emPromocao ? (

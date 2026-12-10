@@ -5,6 +5,7 @@ import { redirect } from "next/navigation";
 import { exigirGerente } from "@/lib/dal";
 import { prisma } from "@/lib/db";
 import { situacaoDasMesas } from "@/lib/mesas";
+import { ehPix } from "@/lib/vencimento";
 import { assinaturaSchema, jogadorSchema, lerFormulario, validar, type EstadoForm } from "@/lib/validations";
 
 // ---------- Jogador ----------
@@ -91,6 +92,12 @@ async function salvarAssinatura(
     erros.plataformaId = ["Plataforma indisponível."];
   if (!metodo || (!metodo.ativo && atual?.metodoPagamentoId !== metodo.id))
     erros.metodoPagamentoId = ["Método de pagamento indisponível."];
+  // Vencimento: por enquanto só na cobrança por Pix (obrigatório nela); nos outros métodos fica vazio.
+  if (metodo && ehPix(metodo.nome)) {
+    if (!dados.vencimento) erros.vencimento = ["Informe a data de vencimento (obrigatória no Pix)."];
+  } else {
+    dados.vencimento = null;
+  }
   if (Object.keys(erros).length) return { erros, valores };
 
   // Mesas

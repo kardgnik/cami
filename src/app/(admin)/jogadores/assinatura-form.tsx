@@ -3,11 +3,12 @@
 import Link from "next/link";
 import { useActionState, useState } from "react";
 import { AreaTexto, Campo, Erro, ErrosCampo, Selecao } from "@/components/form";
-import { fimDoPeriodo } from "@/lib/datas";
-import { calcularLiquido, type Periodicidade, type Taxa } from "@/lib/finance";
+import { fimDoPeriodo, hojeISO } from "@/lib/datas";
+import { calcularLiquido, MESES_POR_PERIODO, type Periodicidade, type Taxa } from "@/lib/finance";
 import { descreverTaxa, formatarData, formatarMoeda, lerDecimal } from "@/lib/format";
 import { rotuloDia, rotuloPeriodicidade, STATUS, sufixoPeriodicidade } from "@/lib/labels";
 import type { EstadoForm } from "@/lib/validations";
+import { descreverRecorrencia, ehPix, proximoVencimento } from "@/lib/vencimento";
 import type { OpcaoMesa } from "./_opcoes";
 import { FormAcao } from "@/components/form-acao";
 
@@ -34,6 +35,8 @@ type Valores = {
   promocao?: string;
   /** "on" para aceitar mesa cheia (como chega do formulário). */
   excederCapacidade?: string;
+  /** Primeiro vencimento (só no Pix). */
+  vencimento?: string;
   valorPromocionalCentavos?: string;
   promocaoAte?: string;
 };
@@ -86,6 +89,7 @@ export function AssinaturaForm({
   const [meses, setMeses] = useState(String(MESES_PADRAO));
   const [promocaoAte, setPromocaoAte] = useState(v.promocaoAte ?? "");
   const [valorPromo, setValorPromo] = useState(v.valorPromocionalCentavos ?? "");
+  const [vencimento, setVencimento] = useState(v.vencimento ?? "");
   const valorPromoCentavos = valorPromo.trim() ? lerDecimal(valorPromo) : null;
   // a data final acompanha início + meses até a pessoa editá-la à mão
   const atualizarFim = (inicio: string, m: string) => {
@@ -96,6 +100,10 @@ export function AssinaturaForm({
   const plano = planos.find((p) => String(p.id) === sel.planoId);
   const plataforma = plataformas.find((p) => String(p.id) === sel.plataformaId);
   const metodo = metodos.find((m) => String(m.id) === sel.metodoPagamentoId);
+  // cobrança com vencimento: por enquanto só no Pix
+  const cobraPorPix = !!metodo && ehPix(metodo.nome);
+  const vencimentoValido = /^\d{4}-\d{2}-\d{2}$/.test(vencimento);
+  const mesesDoPlano = plano ? MESES_POR_PERIODO[plano.periodicidade] : 1;
   const r = plano && plataforma && metodo ? calcularLiquido(plano.valorCentavos, plataforma, metodo) : null;
   const rPromo =
     promocao && valorPromoCentavos && plataforma && metodo ? calcularLiquido(valorPromoCentavos, plataforma, metodo) : null;
@@ -122,6 +130,12 @@ export function AssinaturaForm({
       className="grid gap-6 lg:grid-cols-[1fr_20rem]"
       onChange={(e) => {
         const f = new FormData(e.currentTarget);
+        // ao trocar o método para Pix, sugere o vencimento no dia do início (dá para mudar);
+        // só nessa troca, para não sobrescrever o que for digitado no próprio campo
+        if ((e.target as HTMLElement).getAttribute("name") === "metodoPagamentoId") {
+          const novoMetodo = metodos.find((m) => String(m.id) === String(f.get("metodoPagamentoId") ?? ""));
+          if (novoMetodo && ehPix(novoMetodo.nome) && !vencimento) setVencimento(dataInicio);
+        }
         setSel({
           planoId: String(f.get("planoId") ?? ""),
           plataformaId: String(f.get("plataformaId") ?? ""),
@@ -303,6 +317,34 @@ export function AssinaturaForm({
             }}
             erros={estado.erros?.dataInicio}
           />
+          {cobraPorPix && (
+            <fieldset className="grid gap-4 rounded-lg border border-slate-200 p-4 sm:col-span-2 sm:grid-cols-2">
+              <legend className="sr-only">Vencimento</legend>
+              <Campo
+                rotulo="Data de vencimento"
+                name="vencimento"
+                type="date"
+                required
+                value={vencimento}
+                onChange={(e) => setVencimento(e.target.value)}
+                erros={estado.erros?.vencimento}
+                ajuda="Primeiro vencimento da cobrança por Pix. Os próximos caem no mesmo dia, a cada período do plano."
+              />
+              <div className="text-sm sm:pt-6">
+                {vencimentoValido ? (
+                  <>
+                    <p className="font-medium text-slate-800">{descreverRecorrencia(vencimento, mesesDoPlano)}</p>
+                    <p className="text-slate-500">
+                      Próximo vencimento:{" "}
+                      {formatarData(new Date(`${proximoVencimento(vencimento, mesesDoPlano, hojeISO())}T00:00:00Z`))}
+                    </p>
+                  </>
+                ) : (
+                  <p className="text-slate-500">Informe a data para ver os próximos vencimentos.</p>
+                )}
+              </div>
+            </fieldset>
+          )}
           <fieldset className="space-y-4 rounded-lg border border-slate-200 p-4 sm:col-span-2">
             <legend className="sr-only">Valor promocional</legend>
             <label className="flex items-start gap-3 text-sm">

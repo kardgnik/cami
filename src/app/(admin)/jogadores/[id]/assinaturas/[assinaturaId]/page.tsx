@@ -50,6 +50,7 @@ export default async function Page(props: PageProps<"/jogadores/[id]/assinaturas
           promocao: a.valorPromocionalCentavos !== null ? "on" : undefined,
           valorPromocionalCentavos: a.valorPromocionalCentavos !== null ? paraInput(a.valorPromocionalCentavos) : "",
           promocaoAte: a.promocaoAte ? paraInputData(a.promocaoAte) : "",
+          vencimento: a.vencimento ? paraInputData(a.vencimento) : "",
         }}
       />
     </>

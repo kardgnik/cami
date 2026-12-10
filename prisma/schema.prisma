@@ -134,6 +134,9 @@ model Assinatura {
   /// Depois dessa data a assinatura volta sozinha ao valor do plano.
   valorPromocionalCentavos Int?
   promocaoAte              DateTime? @db.Date
+  /// Primeiro vencimento da cobrança (por enquanto só para quem paga por Pix). Os seguintes
+  /// caem no mesmo dia a cada período do plano (lib/vencimento.ts).
+  vencimento               DateTime? @db.Date
   observacoes       String?
   createdAt         DateTime         @default(now())
   updatedAt         DateTime         @updatedAt

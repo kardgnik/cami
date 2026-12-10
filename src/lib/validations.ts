@@ -152,6 +152,12 @@ export const assinaturaSchema = z
       .optional()
       .transform((v) => (v ? v : null))
       .pipe(dataISO.nullable()),
+    /** Obrigatória quando o método é Pix; a action confere o método (lib/vencimento.ts). */
+    vencimento: z
+      .string()
+      .optional()
+      .transform((v) => (v ? v : null))
+      .pipe(dataISO.nullable()),
   })
   .transform(({ promocao, ...d }, ctx) => {
     // Sem a caixa marcada, os campos da promoção são ignorados (e apagados ao salvar).
