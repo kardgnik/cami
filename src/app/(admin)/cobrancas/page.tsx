@@ -6,6 +6,7 @@ import {
   descreverPlanos,
   linkWhatsApp,
   montarMensagem,
+  proximosEmAberto,
   situacaoDaCobranca,
   type EstadoCobranca,
 } from "@/lib/cobrancas";
@@ -16,7 +17,9 @@ import { MESES_POR_PERIODO, valorVigente } from "@/lib/finance";
 import { formatarData, formatarMoeda } from "@/lib/format";
 import { normalizarChavePix, pixCopiaECola } from "@/lib/pix";
 import { descreverRecorrencia, ehPix } from "@/lib/vencimento";
-import { alterarInadimplencia, desfazerCobrancaPaga, marcarCobrancaPaga, registrarCobranca } from "./actions";
+import { alterarInadimplencia, desfazerCobrancaPaga, marcarCobrancasPagas, registrarCobranca } from "./actions";
+import { BotaoPagarMeses } from "./botao-pagar-meses";
+import type { OpcaoPagamento } from "./tipos";
 import { BotaoCobrar } from "./botao-cobrar";
 
 export const metadata = { title: "Cobranças Pix · Gestão de Mesas" };
@@ -46,6 +49,31 @@ function quando(dias: number) {
 const dataHora = (d: Date) =>
   d.toLocaleString("pt-BR", { timeZone: "America/Sao_Paulo", day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" });
 
+/** Até quantos vencimentos dá para marcar como pagos de uma vez. */
+const MESES_PAGAVEIS = 12;
+
+/**
+ * Opções do "Pagou até": 1, 2, 3... vencimentos de cada assinatura da linha, com o total.
+ * Ex.: "Só 05/12/2026", "2 meses, até 05/01/2027".
+ */
+function opcoesDePagamento(
+  itens: { a: { id: number }; meses: number; proximos: { vencimento: string; valor: number }[] }[],
+): OpcaoPagamento[] {
+  const n = Math.min(...itens.map((i) => i.proximos.length));
+  const mensal = itens.every((i) => i.meses === 1);
+  return Array.from({ length: n }, (_, k) => {
+    const cobertos = itens.flatMap((i) => i.proximos.slice(0, k + 1).map((p) => ({ ...p, assinaturaId: i.a.id })));
+    const ate = itens[0].proximos[k].vencimento;
+    const quantos = mensal ? `${k + 1} meses` : `${k + 1} vencimentos`;
+    return {
+      ate,
+      rotulo: k === 0 ? `Só ${dataBR(ate)}` : `${quantos}, até ${dataBR(ate)}`,
+      total: cobertos.reduce((t, p) => t + p.valor, 0),
+      itens: cobertos.map((p) => ({ assinaturaId: p.assinaturaId, vencimento: p.vencimento })),
+    };
+  });
+}
+
 function texto(v: string | string[] | undefined) {
   return typeof v === "string" ? v.trim() : "";
 }
@@ -66,7 +94,8 @@ export default async function Page(props: PageProps<"/cobrancas">) {
         vencimento: true,
         valorPromocionalCentavos: true,
         promocaoAte: true,
-        jogador: { select: { id: true, nome: true, telefone: true, email: true } },
+        observacoes: true,
+        jogador: { select: { id: true, nome: true, telefone: true, email: true, observacoes: true } },
         plano: { select: { nome: true, valorCentavos: true, periodicidade: true } },
         metodoPagamento: { select: { nome: true } },
         cobrancas: { select: { vencimento: true, cobradoEm: true, pagoEm: true, valorCentavos: true } },
@@ -85,7 +114,8 @@ export default async function Page(props: PageProps<"/cobrancas">) {
       const meses = MESES_POR_PERIODO[a.plano.periodicidade];
       const base = iso(a.vencimento!);
       const pagas = a.cobrancas.filter((c) => c.pagoEm).sort((x, y) => y.vencimento.getTime() - x.vencimento.getTime());
-      const sit = situacaoDaCobranca(base, meses, pagas.map((c) => iso(c.vencimento)), hoje);
+      const pagosISO = pagas.map((c) => iso(c.vencimento));
+      const sit = situacaoDaCobranca(base, meses, pagosISO, hoje);
       return {
         a,
         jogadorId: a.jogador.id,
@@ -95,6 +125,12 @@ export default async function Page(props: PageProps<"/cobrancas">) {
         recorrencia: descreverRecorrencia(base, meses),
         cobradoEm: a.cobrancas.find((c) => iso(c.vencimento) === sit.vencimento)?.cobradoEm ?? null,
         ultimaPaga: pagas[0] ? iso(pagas[0].vencimento) : null,
+        meses,
+        // para pagar vários meses de uma vez: os próximos vencimentos em aberto e o valor de cada um
+        proximos: proximosEmAberto(base, meses, pagosISO, hoje, MESES_PAGAVEIS).map((vencimento) => ({
+          vencimento,
+          valor: valorVigente(a.plano.valorCentavos, a, vencimento),
+        })),
       };
     });
 
@@ -132,6 +168,9 @@ export default async function Page(props: PageProps<"/cobrancas">) {
         itens,
         ids: itens.map((i) => i.a.id),
         sit: { ...sit, pagoAte: ultimaPaga },
+        opcoesPagamento: opcoesDePagamento(itens),
+        // observações do cadastro do jogador e da assinatura, embaixo do nome
+        notas: [...new Set([a.jogador.observacoes, ...itens.map((i) => i.a.observacoes)].filter((n): n is string => !!n?.trim()))],
         valor,
         planos,
         recorrencia: [...new Set(itens.map((i) => i.recorrencia))].join(" / "),
@@ -275,6 +314,11 @@ export default async function Page(props: PageProps<"/cobrancas">) {
                         {l.jogador.telefone}
                         {l.jogador.email && ` · ${l.jogador.email}`}
                       </span>
+                      {l.notas.map((n) => (
+                        <span key={n} title={n} className="mt-0.5 block max-w-xs text-xs text-indigo-700 line-clamp-2">
+                          {n}
+                        </span>
+                      ))}
                     </td>
                     <td className="hidden lg:table-cell">
                       {varias ? (
@@ -343,17 +387,7 @@ export default async function Page(props: PageProps<"/cobrancas">) {
                           registrar={registrarCobranca.bind(null, l.ids, l.sit.vencimento)}
                           destaque={urgente}
                         />
-                        <form action={marcarCobrancaPaga.bind(null, l.ids, l.sit.vencimento)}>
-                          <BotaoConfirmar
-                            className="btn-secundario whitespace-nowrap"
-                            confirmacao={
-                              `Marcar como pago o vencimento de ${dataBR(l.sit.vencimento)} de ${l.jogador.nome} ` +
-                              `(${formatarMoeda(l.valor)}${varias ? `, ${l.itens.length} assinaturas` : ""})?`
-                            }
-                          >
-                            Pago
-                          </BotaoConfirmar>
-                        </form>
+                        <BotaoPagarMeses nome={l.jogador.nome} opcoes={l.opcoesPagamento} marcar={marcarCobrancasPagas} />
                         {l.desfazer && (
                           <form action={desfazerCobrancaPaga.bind(null, l.desfazer.ids, l.desfazer.vencimento)}>
                             <BotaoConfirmar

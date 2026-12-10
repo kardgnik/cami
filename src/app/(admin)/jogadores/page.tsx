@@ -147,6 +147,12 @@ export default async function Page(props: PageProps<"/jogadores">) {
                       {j.nome}
                     </Link>
                     <p className="text-xs text-slate-500">{[j.telefone, j.email].filter(Boolean).join(" · ") || "sem telefone"}</p>
+                    {/* observações do cadastro, embaixo do nome */}
+                    {j.observacoes && (
+                      <p title={j.observacoes} className="mt-0.5 max-w-xs text-xs text-indigo-700 line-clamp-2">
+                        {j.observacoes}
+                      </p>
+                    )}
                   </td>
                   <td className="max-w-xs">{j.mesas.length ? j.mesas.join(", ") : <span className="text-slate-400">—</span>}</td>
                   <td className="num">{j.ativas}</td>

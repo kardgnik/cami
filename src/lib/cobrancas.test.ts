@@ -8,6 +8,7 @@ import {
   linkWhatsApp,
   MENSAGEM_PADRAO,
   montarMensagem,
+  proximosEmAberto,
   situacaoDaCobranca,
 } from "./cobrancas";
 
@@ -86,5 +87,14 @@ describe("várias assinaturas no mesmo vencimento", () => {
     expect(descreverPlanos(["Mensal"])).toBe("Mensal");
     expect(descreverPlanos(["Mensal", "Especial"])).toBe("Mensal + Especial");
     expect(descreverPlanos(["4 sessões por mês", "4 sessões por mês"])).toBe("4 sessões por mês (2 assinaturas)");
+  });
+});
+
+describe("proximosEmAberto (pagar vários meses)", () => {
+  it("a partir do vencimento atual, pulando os pagos", () => {
+    expect(proximosEmAberto("2026-10-05", 1, [], "2026-12-10", 3)).toEqual(["2026-12-05", "2027-01-05", "2027-02-05"]);
+    expect(proximosEmAberto("2026-10-05", 1, ["2027-01-05"], "2026-12-10", 3)).toEqual(["2026-12-05", "2027-02-05", "2027-03-05"]);
+    expect(proximosEmAberto("2026-09-20", 3, ["2026-09-20"], "2026-12-10", 2)).toEqual(["2026-12-20", "2027-03-20"]);
+    expect(proximosEmAberto("2026-10-31", 1, [], "2027-02-01", 3)).toEqual(["2027-01-31", "2027-02-28", "2027-03-31"]);
   });
 });

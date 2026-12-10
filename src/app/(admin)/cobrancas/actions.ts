@@ -7,6 +7,7 @@ import { prisma } from "@/lib/db";
 import { MESES_POR_PERIODO, valorVigente } from "@/lib/finance";
 import { configuracaoPixSchema, validar, type EstadoForm } from "@/lib/validations";
 import { ehPix } from "@/lib/vencimento";
+import type { VencimentoAPagar } from "./tipos";
 
 /**
  * Confere que a assinatura é cobrada por Pix (não cancelada, com vencimento) e que a data
@@ -55,10 +56,20 @@ export async function registrarCobranca(ids: number[], vencimento: string) {
   revalidatePath("/cobrancas");
 }
 
-/** Marca o vencimento como pago em todas as assinaturas da linha (um Pix só, com o valor somado). */
-export async function marcarCobrancaPaga(ids: number[], vencimento: string) {
+/**
+ * Marca vencimentos como pagos: os da linha (várias assinaturas no mesmo dia) e, no
+ * pagamento de vários meses, os seguintes também. Cada um é conferido (assinatura por
+ * Pix, não cancelada, data da série dela); o valor gravado é o de cada vencimento.
+ */
+export async function marcarCobrancasPagas(lista: VencimentoAPagar[]) {
   await exigirPainel();
-  for (const assinaturaId of lerIds(ids)) {
+  if (!Array.isArray(lista)) return;
+  const vistos = new Set<string>();
+  for (const item of lista.slice(0, 60)) {
+    const assinaturaId = Number(item?.assinaturaId);
+    const vencimento = String(item?.vencimento ?? "");
+    if (vistos.has(`${assinaturaId}|${vencimento}`)) continue;
+    vistos.add(`${assinaturaId}|${vencimento}`);
     const c = await cobrancaValida(assinaturaId, vencimento);
     if (!c) continue;
     // um segundo clique não muda a data do pagamento

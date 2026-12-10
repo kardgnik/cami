@@ -129,3 +129,19 @@ export function agruparPorJogadorEVencimento<T extends { jogadorId: number; venc
   }
   return [...grupos.values()];
 }
+
+/**
+ * Os próximos `n` vencimentos em aberto a partir do atual (o de `situacaoDaCobranca`),
+ * pulando os já pagos: o que dá para marcar como pago de uma vez (pagamento de vários meses).
+ */
+export function proximosEmAberto(baseISO: string, meses: number, pagos: string[], hojeISO: string, n: number): string[] {
+  const pagas = new Set(pagos.map((p) => dataDaSerieMaisProxima(baseISO, meses, p)));
+  const primeiro = situacaoDaCobranca(baseISO, meses, pagos, hojeISO).vencimento;
+  let k = indiceAPartirDe(baseISO, meses, primeiro);
+  const lista: string[] = [];
+  for (let i = 0; lista.length < n && i < n + 120; i++, k++) {
+    const data = dataDaSerie(baseISO, meses, k);
+    if (!pagas.has(data)) lista.push(data);
+  }
+  return lista;
+}
