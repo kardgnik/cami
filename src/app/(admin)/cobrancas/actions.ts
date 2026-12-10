@@ -84,19 +84,26 @@ export async function desfazerCobrancaPaga(ids: number[], vencimento: string) {
   revalidatePath("/", "layout");
 }
 
-/** Tira de inadimplente (volta a ativa) as assinaturas por Pix da linha. */
-export async function regularizarAssinaturas(ids: number[]) {
+/**
+ * Muda se a assinatura está em dia ou inadimplente (status da assinatura), direto da tela
+ * de cobranças. Só assinaturas por Pix e não canceladas; "em dia" volta a ativa.
+ */
+export async function alterarInadimplencia(ids: number[], inadimplente: boolean) {
   await exigirPainel();
   const lista = lerIds(ids);
   if (!lista.length) return;
+  const de = inadimplente ? "ATIVO" : "INADIMPLENTE";
   const alvo = (
     await prisma.assinatura.findMany({
-      where: { id: { in: lista }, status: "INADIMPLENTE" },
+      where: { id: { in: lista }, status: de },
       select: { id: true, metodoPagamento: { select: { nome: true } } },
     })
   ).filter((a) => ehPix(a.metodoPagamento.nome));
   if (!alvo.length) return;
-  await prisma.assinatura.updateMany({ where: { id: { in: alvo.map((a) => a.id) } }, data: { status: "ATIVO" } });
+  await prisma.assinatura.updateMany({
+    where: { id: { in: alvo.map((a) => a.id) } },
+    data: { status: inadimplente ? "INADIMPLENTE" : "ATIVO" },
+  });
   revalidatePath("/", "layout");
 }
 

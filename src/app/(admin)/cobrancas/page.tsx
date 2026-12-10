@@ -16,7 +16,7 @@ import { MESES_POR_PERIODO, valorVigente } from "@/lib/finance";
 import { formatarData, formatarMoeda } from "@/lib/format";
 import { normalizarChavePix, pixCopiaECola } from "@/lib/pix";
 import { descreverRecorrencia, ehPix } from "@/lib/vencimento";
-import { desfazerCobrancaPaga, marcarCobrancaPaga, registrarCobranca, regularizarAssinaturas } from "./actions";
+import { alterarInadimplencia, desfazerCobrancaPaga, marcarCobrancaPaga, registrarCobranca } from "./actions";
 import { BotaoCobrar } from "./botao-cobrar";
 
 export const metadata = { title: "Cobranças Pix · Gestão de Mesas" };
@@ -316,6 +316,22 @@ export default async function Page(props: PageProps<"/cobrancas">) {
                       )}
                       {l.cobradoEm && <span className="block text-xs text-slate-500">Cobrado em {dataHora(l.cobradoEm)}</span>}
                       {l.sit.pagoAte && <span className="block text-xs text-emerald-700">Pago até {dataBR(l.sit.pagoAte)}</span>}
+                      {/* muda o status da assinatura: em dia (ativa) ou inadimplente */}
+                      <form
+                        action={alterarInadimplencia.bind(null, l.inadimplente ? l.idsInadimplentes : l.ids, !l.inadimplente)}
+                        className="mt-1"
+                      >
+                        <BotaoConfirmar
+                          className="link text-xs"
+                          confirmacao={
+                            l.inadimplente
+                              ? `Marcar ${l.jogador.nome} como em dia? A assinatura sai de inadimplente e volta a ficar ativa.`
+                              : `Marcar ${l.jogador.nome} como inadimplente? A linha vai para o topo da lista.`
+                          }
+                        >
+                          {l.inadimplente ? "Marcar em dia" : "Marcar inadimplente"}
+                        </BotaoConfirmar>
+                      </form>
                     </td>
                     <td>
                       <div className="flex flex-wrap justify-end gap-2">
@@ -338,16 +354,6 @@ export default async function Page(props: PageProps<"/cobrancas">) {
                             Pago
                           </BotaoConfirmar>
                         </form>
-                        {l.idsInadimplentes.length > 0 && (
-                          <form action={regularizarAssinaturas.bind(null, l.idsInadimplentes)}>
-                            <BotaoConfirmar
-                              className="btn-secundario whitespace-nowrap"
-                              confirmacao={`${l.jogador.nome} acertou o que devia? A assinatura sai de inadimplente e volta a ficar ativa.`}
-                            >
-                              Regularizar
-                            </BotaoConfirmar>
-                          </form>
-                        )}
                         {l.desfazer && (
                           <form action={desfazerCobrancaPaga.bind(null, l.desfazer.ids, l.desfazer.vencimento)}>
                             <BotaoConfirmar
